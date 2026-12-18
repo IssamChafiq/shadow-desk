@@ -1,0 +1,46 @@
+# Git hooks: file hygiene, ruff and a secret scan before each commit.
+# Installed by `just setup`. Heavy checks (mypy, tests, web) run in `just check`.
+default_install_hook_types: [pre-commit]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: ^web/src/api/generated/
+      - id: end-of-file-fixer
+        exclude: ^web/src/api/generated/
+      - id: check-yaml
+        args: [--allow-multiple-documents] # pnpm 12 lockfiles are multi-document
+      - id: check-toml
+      - id: check-json
+        exclude: ^web/tsconfig.*\.json$ # tsconfig allows comments
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      - id: mixed-line-ending
+        args: [--fix=lf]
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check --force-exclude
+        language: system
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: ruff format --check
+        entry: uv run ruff format --check --force-exclude
+        language: system
+        types_or: [python, pyi]
+      - id: gitleaks
+        name: gitleaks (secret scan)
+        entry: gitleaks git --pre-commit --staged --redact --no-banner
+        language: system
+        pass_filenames: false
+      - id: no-secrets-or-data
+        name: block .env files and market data
+        entry: never commit .env files or market data
+        language: fail
+        files: (^|/)\.env($|\.(?!example$))|\.(parquet|duckdb|sqlite3?|db)$

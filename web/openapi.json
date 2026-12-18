@@ -1,0 +1,94 @@
+{
+  "components": {
+    "schemas": {
+      "HealthResponse": {
+        "description": "Liveness, versions and data freshness.",
+        "properties": {
+          "app_version": {
+            "title": "App Version",
+            "type": "string"
+          },
+          "git_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Short commit hash of the running code, null outside a git checkout.",
+            "title": "Git Commit"
+          },
+          "latest_session": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Most recent session date present in the market-data store; null until data has been ingested.",
+            "title": "Latest Session"
+          },
+          "paper_only": {
+            "const": true,
+            "default": true,
+            "description": "Always true: Shadow Desk never connects to a broker.",
+            "title": "Paper Only",
+            "type": "boolean"
+          },
+          "python_version": {
+            "title": "Python Version",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app_version",
+          "python_version",
+          "git_commit"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "summary": "Local, paper-only quantitative trading laboratory.",
+    "title": "Shadow Desk API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "description": "Liveness probe with code version; data freshness is null until data is ingested.",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Health",
+        "tags": [
+          "system"
+        ]
+      }
+    }
+  }
+}

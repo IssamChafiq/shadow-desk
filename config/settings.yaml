@@ -1,0 +1,33 @@
+# Shadow Desk — default settings.
+# Values here can be overridden by environment variables prefixed SHADOWDESK_,
+# with "__" separating nested keys, e.g. SHADOWDESK_API__PORT=8001.
+# Secrets never go in this file: use .env (see .env.example).
+
+base_currency: USD
+
+api:
+  host: 127.0.0.1      # localhost only; any other value is rejected
+  port: 8000
+
+paths:
+  var_dir: var         # relative paths resolve against the project root
+  # data, results and logs live under var_dir: var/data, var/results, var/logs
+
+# Default execution costs. Costs are ON by default; a run with
+# zero costs is labelled "frictionless" in the UI.
+costs:
+  commission_bps: 5.0          # commission = max(min_fee, bps x notional)
+  commission_min_usd: 1.0
+  half_spread_bps: 2.0         # slippage = half_spread + impact_k * sigma_daily * sqrt(participation)
+  impact_k: 0.0                # market impact off by default
+  rebalance_band: 0.02         # skip trades whose |weight change| < 2 % of equity
+  borrow_cost_bps_per_year: 50.0
+
+schedule:
+  timezone: Europe/Paris
+  us_session_run_time: "23:15"        # after the US close (22:00 Paris most of the year)
+  euronext_session_run_time: "18:30"
+
+features:
+  ai: false                    # needs ANTHROPIC_API_KEY
+  experimental_strategies: false
