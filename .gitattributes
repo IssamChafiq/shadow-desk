@@ -1,0 +1,9 @@
+# Normalise line endings to LF in the repository and working tree.
+# Windows editors otherwise introduce CRLF, which fights ruff/prettier and pollutes diffs.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
+*.parquet binary
