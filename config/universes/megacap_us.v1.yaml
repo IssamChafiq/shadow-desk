@@ -1,0 +1,11 @@
+# About 30 large US companies. Chosen on the selection date from
+# today's survivors: backtests on this universe overstate what was achievable.
+name: megacap_us
+version: 1
+created: 2026-12-18
+kind: stock
+description: About 30 of the largest US-listed companies across sectors, hand-picked on the selection date.
+symbols: [AAPL, MSFT, NVDA, AMZN, GOOGL, META, BRK-B, AVGO, TSLA, JPM, LLY, V, MA, XOM, UNH, WMT, JNJ, PG, HD, COST, ORCL, ABBV, BAC, KO, PEP, CVX, MRK, NFLX, CRM, AMD]
+pairs: []
+selection_date: 2026-12-18
+notes: Not a point-in-time index membership list. Selected from widely known large caps, not from a ranked market-cap snapshot; edit it in the universe editor to create version 2.

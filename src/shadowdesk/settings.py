@@ -7,6 +7,7 @@ then the defaults below. Secrets are never read from the YAML file.
 
 from __future__ import annotations
 
+import datetime as dt
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -47,6 +48,36 @@ class PathSettings(BaseModel):
     @property
     def logs_dir(self) -> Path:
         return self.resolved_var_dir() / "logs"
+
+    @property
+    def cache_dir(self) -> Path:
+        return self.resolved_var_dir() / "cache"
+
+    @property
+    def user_universes_dir(self) -> Path:
+        """User-created universe versions (local state, never committed)."""
+        return self.resolved_var_dir() / "universes"
+
+
+ProviderName = Literal["yfinance", "stooq"]
+
+
+class DataSettings(BaseModel):
+    """Market-data ingestion."""
+
+    providers: list[ProviderName] = ["yfinance", "stooq"]  # pydantic copies defaults
+    """Provider order: the first is the primary, the rest are fallbacks tried on failure."""
+    history_start: dt.date = dt.date(1990, 1, 2)
+    """Earliest date requested on a full ingest (yfinance returns from the listing date)."""
+    overlap_sessions: int = Field(default=5, ge=1, le=60)
+    """Sessions re-fetched before the last stored bar on an incremental ingest, to detect
+    provider revisions (a mismatch triggers a logged full re-ingest, never a silent patch)."""
+    min_request_interval_s: float = Field(default=1.0, ge=0)
+    """Polite rate limit: minimum seconds between two requests to the same provider."""
+    max_retries: int = Field(default=4, ge=0, le=10)
+    backoff_base_s: float = Field(default=2.0, ge=0)
+    """Exponential backoff: wait base * 2**attempt seconds before retrying."""
+    request_timeout_s: float = Field(default=30.0, gt=0)
 
 
 class CostDefaults(BaseModel):
@@ -95,6 +126,7 @@ class Settings(BaseSettings):
     base_currency: str = "USD"
     api: ApiSettings = ApiSettings()
     paths: PathSettings = PathSettings()
+    data: DataSettings = DataSettings()
     costs: CostDefaults = CostDefaults()
     schedule: ScheduleSettings = ScheduleSettings()
     features: FeatureFlags = FeatureFlags()

@@ -1,0 +1,10 @@
+# The eleven Select Sector SPDR ETFs.
+name: sectors_us
+version: 1
+created: 2026-12-18
+kind: etf
+description: S&P 500 sector ETFs (Select Sector SPDRs), one per GICS sector.
+symbols: [XLB, XLC, XLE, XLF, XLI, XLK, XLP, XLRE, XLU, XLV, XLY]
+pairs: []
+selection_date: null
+notes: XLRE starts in 2015 and XLC in 2018, so this universe has less than 10 years of full history.

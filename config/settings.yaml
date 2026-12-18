@@ -13,6 +13,16 @@ paths:
   var_dir: var         # relative paths resolve against the project root
   # data, results and logs live under var_dir: var/data, var/results, var/logs
 
+# Market data. yfinance is the primary provider, Stooq the fallback.
+data:
+  providers: [yfinance, stooq]
+  history_start: 1990-01-02     # full ingest requests everything from here
+  overlap_sessions: 5           # incremental ingest re-checks the last 5 stored sessions
+  min_request_interval_s: 1.0   # polite rate limit per provider
+  max_retries: 4
+  backoff_base_s: 2.0           # waits 2, 4, 8, 16 s between retries
+  request_timeout_s: 30.0
+
 # Default execution costs. Costs are ON by default; a run with
 # zero costs is labelled "frictionless" in the UI.
 costs:

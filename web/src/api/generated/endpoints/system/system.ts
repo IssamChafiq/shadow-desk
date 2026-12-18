@@ -20,7 +20,8 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
-  HealthResponse
+  HealthResponse,
+  ProblemDetail
 } from '../../model';
 
 
@@ -47,12 +48,34 @@ export type getHealthResponse200 = {
   status: 200
 }
 
+export type getHealthResponse404 = {
+  data: ProblemDetail
+  status: 404
+}
+
+export type getHealthResponse409 = {
+  data: ProblemDetail
+  status: 409
+}
+
+export type getHealthResponse422 = {
+  data: ProblemDetail
+  status: 422
+}
+
+export type getHealthResponse500 = {
+  data: ProblemDetail
+  status: 500
+}
+
 export type getHealthResponseSuccess = (getHealthResponse200) & {
   headers: Headers;
 };
-;
+export type getHealthResponseError = (getHealthResponse404 | getHealthResponse409 | getHealthResponse422 | getHealthResponse500) & {
+  headers: Headers;
+};
 
-export type getHealthResponse = (getHealthResponseSuccess)
+export type getHealthResponse = (getHealthResponseSuccess | getHealthResponseError)
 
 export const getGetHealthUrl = () => {
 
@@ -63,7 +86,7 @@ export const getGetHealthUrl = () => {
 }
 
 /**
- * Liveness probe with code version; data freshness is null until data is ingested.
+ * Liveness probe with code version and data freshness.
  * @summary Get Health
  */
 export const getHealth = async ( options?: RequestInit): Promise<getHealthResponse> => {
@@ -92,11 +115,11 @@ export const getGetHealthQueryKey = () => {
     const queryKey = [
     `/api/v1/health`
     ] as const;
-    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getHealth>>, unknown>;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getHealth>>, ProblemDetail>;
     }
 
 
-export const getGetHealthQueryOptions = <TData = Awaited<ReturnType<typeof getHealth>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>>, fetch?: RequestInit}
+export const getGetHealthQueryOptions = <TData = Awaited<ReturnType<typeof getHealth>>, TError = ProblemDetail>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>>, fetch?: RequestInit}
 ) => {
 
 const {query: queryOptions, fetch: fetchOptions} = options ?? {};
@@ -115,14 +138,14 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 }
 
 export type GetHealthQueryResult = NonNullable<Awaited<ReturnType<typeof getHealth>>>
-export type GetHealthQueryError = unknown
+export type GetHealthQueryError = ProblemDetail
 
 
 /**
- * Liveness probe with code version; data freshness is null until data is ingested.
+ * Liveness probe with code version and data freshness.
  * @summary Get Health
  */
-export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = unknown>(
+export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ProblemDetail>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getHealth>>,
@@ -133,10 +156,10 @@ export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TErr
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError> }
 /**
- * Liveness probe with code version; data freshness is null until data is ingested.
+ * Liveness probe with code version and data freshness.
  * @summary Get Health
  */
-export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = unknown>(
+export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ProblemDetail>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getHealth>>,
@@ -147,18 +170,18 @@ export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TErr
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError> }
 /**
- * Liveness probe with code version; data freshness is null until data is ingested.
+ * Liveness probe with code version and data freshness.
  * @summary Get Health
  */
-export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = unknown>(
+export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ProblemDetail>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError> }
 /**
- * Liveness probe with code version; data freshness is null until data is ingested.
+ * Liveness probe with code version and data freshness.
  * @summary Get Health
  */
-export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = unknown>(
+export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ProblemDetail>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError> } {

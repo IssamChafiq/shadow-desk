@@ -1,0 +1,16 @@
+# Candidate pairs for statistical arbitrage. A pair is tradable only
+# if it passes the cointegration screen; being listed here proves nothing.
+name: pairs_candidates
+version: 1
+created: 2026-12-18
+kind: mixed
+description: Economically linked pairs - two soft-drink makers, two commodity-country ETFs, gold vs gold miners, energy sector vs E&P, two card networks.
+symbols: [KO, PEP, EWA, EWC, GLD, GDX, XLE, XOP, V, MA]
+pairs:
+  - [KO, PEP]
+  - [EWA, EWC]
+  - [GLD, GDX]
+  - [XLE, XOP]
+  - [V, MA]
+selection_date: 2026-12-18
+notes: KO, PEP, V and MA are single stocks chosen with hindsight, so survivorship bias applies to them.

@@ -56,5 +56,33 @@ def openapi(
     typer.echo(f"OpenAPI schema written to {out}")
 
 
+@app.command()
+def ingest(
+    universe: Annotated[str, typer.Option(help="Universe to refresh.")] = "core_etf_us",
+    full: Annotated[bool, typer.Option(help="Re-download the whole history.")] = False,
+) -> None:
+    """Refresh a universe's market data (maintenance; the Data page does the same)."""
+    from shadowdesk.api.main import build_data_service
+    from shadowdesk.data.ingest import IngestStatus
+    from shadowdesk.log import configure_logging
+
+    settings = get_settings()
+    configure_logging(settings.paths.logs_dir)
+    service = build_data_service(settings)
+    symbols = service.universes.get(universe).symbols
+    outcomes = service.ingestor().refresh_many(
+        symbols,
+        full=full,
+        on_progress=lambda done, total, o: typer.echo(
+            f"[{done}/{total}] {o.symbol}: {o.status.value} "
+            f"{o.first_date or ''} {o.last_date or ''} {o.error or ''}".rstrip()
+        ),
+    )
+    failed = [o.symbol for o in outcomes if o.status is IngestStatus.FAILED]
+    if failed:
+        typer.echo(f"Failed: {', '.join(failed)}", err=True)
+        raise typer.Exit(code=1)
+
+
 if __name__ == "__main__":
     app()

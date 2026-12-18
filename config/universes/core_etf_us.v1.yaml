@@ -1,0 +1,11 @@
+# Core multi-asset US ETF universe. ETFs reduce survivorship bias:
+# the fund survives even when its constituents do not.
+name: core_etf_us
+version: 1
+created: 2026-12-18
+kind: etf
+description: Broad multi-asset ETFs - US and international equity, Treasuries, credit, gold, silver, commodities, REITs and oil.
+symbols: [SPY, QQQ, IWM, EFA, EEM, TLT, IEF, SHY, LQD, HYG, GLD, SLV, DBC, VNQ, USO]
+pairs: []
+selection_date: null
+notes: Default list.

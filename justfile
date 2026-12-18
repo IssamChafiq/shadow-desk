@@ -57,6 +57,6 @@ test-parity:
 db-migrate:
     @echo "The application database is not available yet."
 
-# Seed the demo universe.
+# Ingest the demo universe core_etf_us from the providers; incremental.
 seed-demo-universe:
-    @echo "Not available yet."
+    uv run shadowdesk ingest --universe core_etf_us

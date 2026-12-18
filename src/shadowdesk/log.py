@@ -8,6 +8,7 @@ merged into every line emitted while they are bound.
 
 from __future__ import annotations
 
+import atexit
 from pathlib import Path
 from typing import TextIO
 
@@ -38,6 +39,12 @@ def configure_logging(logs_dir: Path) -> Path:
         cache_logger_on_first_use=False,
     )
     return log_path
+
+
+@atexit.register
+def _close_log_stream() -> None:
+    if _log_stream is not None and not _log_stream.closed:
+        _log_stream.close()
 
 
 def get_logger(name: str) -> structlog.typing.FilteringBoundLogger:

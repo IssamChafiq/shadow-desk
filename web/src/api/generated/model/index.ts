@@ -5,4 +5,35 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './actionOut';
+export * from './actionOutType';
+export * from './adjustmentNoteOut';
+export * from './barOut';
+export * from './barsResponse';
+export * from './checkResult';
+export * from './checkStatus';
+export * from './coverageResponse';
+export * from './eventLevel';
+export * from './fieldError';
+export * from './getSymbolBarsParams';
+export * from './getUniverseParams';
 export * from './healthResponse';
+export * from './jobAccepted';
+export * from './jobEvent';
+export * from './jobRecord';
+export * from './jobRecordResult';
+export * from './jobState';
+export * from './listDataSymbolsParams';
+export * from './listJobsParams';
+export * from './priceBasis';
+export * from './problemDetail';
+export * from './qualityCounts';
+export * from './qualityOverview';
+export * from './qualityReport';
+export * from './refreshRequest';
+export * from './symbolCoverageOut';
+export * from './universeKind';
+export * from './universeOut';
+export * from './universeRef';
+export * from './universeSource';
+export * from './universeSpec';

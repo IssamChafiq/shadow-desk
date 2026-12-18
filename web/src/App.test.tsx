@@ -30,10 +30,20 @@ function renderApp(path = '/') {
   return router
 }
 
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+/** Minimal offline API: health, an empty universe list and an empty store. */
 function mockFetchOk() {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => new Response(JSON.stringify(HEALTH), { status: 200, headers: { 'content-type': 'application/json' } })),
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.startsWith('/api/v1/health')) return json(HEALTH)
+      if (url.startsWith('/api/v1/universes')) return json([])
+      if (url.startsWith('/api/v1/data/symbols')) return json({ universe: null, latest_session: null, items: [] })
+      return json({ title: 'Not Found', status: 404 }, 404)
+    }),
   )
 }
 
