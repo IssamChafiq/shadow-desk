@@ -41,6 +41,7 @@ import type {
   RunDetail,
   RunPage,
   RunRequest,
+  StackSeries,
   SymbolChart,
   TradeOut,
   TrialsOut
@@ -1585,6 +1586,161 @@ export function useGetRunPositions<TData = Awaited<ReturnType<typeof getRunPosit
   const queryOptions = getGetRunPositionsQueryOptions(runId,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunPositions>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type getRunStackResponse200 = {
+  data: StackSeries
+  status: 200
+}
+
+export type getRunStackResponse404 = {
+  data: ProblemDetail
+  status: 404
+}
+
+export type getRunStackResponse409 = {
+  data: ProblemDetail
+  status: 409
+}
+
+export type getRunStackResponse422 = {
+  data: ProblemDetail
+  status: 422
+}
+
+export type getRunStackResponse500 = {
+  data: ProblemDetail
+  status: 500
+}
+
+export type getRunStackResponseSuccess = (getRunStackResponse200) & {
+  headers: Headers;
+};
+export type getRunStackResponseError = (getRunStackResponse404 | getRunStackResponse409 | getRunStackResponse422 | getRunStackResponse500) & {
+  headers: Headers;
+};
+
+export type getRunStackResponse = (getRunStackResponseSuccess | getRunStackResponseError)
+
+export const getGetRunStackUrl = (runId: string,) => {
+
+
+
+
+  return `/api/v1/runs/${runId}/stack`
+}
+
+/**
+ * The composite run's trace: sleeve exposures, ensemble scalars, vol scale, regimes.
+ * @summary Get Run Stack
+ */
+export const getRunStack = async (runId: string, options?: RequestInit): Promise<getRunStackResponse> => {
+
+  const res = await fetch(getGetRunStackUrl(runId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getRunStackResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getRunStackResponse
+}
+
+
+
+
+
+export const getGetRunStackQueryKey = (runId: string,) => {
+    const queryKey = [
+    `/api/v1/runs/${runId}/stack`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getRunStack>>, ProblemDetail>;
+    }
+
+
+export const getGetRunStackQueryOptions = <TData = Awaited<ReturnType<typeof getRunStack>>, TError = ProblemDetail>(runId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunStack>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRunStackQueryKey(runId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRunStack>>> = ({ signal }) => getRunStack(runId, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: runId !== null && runId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRunStack>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunStack>>, TError> }
+}
+
+export type GetRunStackQueryResult = NonNullable<Awaited<ReturnType<typeof getRunStack>>>
+export type GetRunStackQueryError = ProblemDetail
+
+
+/**
+ * The composite run's trace: sleeve exposures, ensemble scalars, vol scale, regimes.
+ * @summary Get Run Stack
+ */
+export function useGetRunStack<TData = Awaited<ReturnType<typeof getRunStack>>, TError = ProblemDetail>(
+ runId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunStack>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunStack>>,
+          TError,
+          Awaited<ReturnType<typeof getRunStack>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunStack>>, TError> }
+/**
+ * The composite run's trace: sleeve exposures, ensemble scalars, vol scale, regimes.
+ * @summary Get Run Stack
+ */
+export function useGetRunStack<TData = Awaited<ReturnType<typeof getRunStack>>, TError = ProblemDetail>(
+ runId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunStack>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunStack>>,
+          TError,
+          Awaited<ReturnType<typeof getRunStack>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunStack>>, TError> }
+/**
+ * The composite run's trace: sleeve exposures, ensemble scalars, vol scale, regimes.
+ * @summary Get Run Stack
+ */
+export function useGetRunStack<TData = Awaited<ReturnType<typeof getRunStack>>, TError = ProblemDetail>(
+ runId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunStack>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunStack>>, TError> }
+/**
+ * The composite run's trace: sleeve exposures, ensemble scalars, vol scale, regimes.
+ * @summary Get Run Stack
+ */
+export function useGetRunStack<TData = Awaited<ReturnType<typeof getRunStack>>, TError = ProblemDetail>(
+ runId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunStack>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunStack>>, TError> } {
+
+  const queryOptions = getGetRunStackQueryOptions(runId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunStack>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

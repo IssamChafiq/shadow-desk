@@ -1,0 +1,10 @@
+# One ETF per broad asset class for the inverse-volatility baseline.
+name: risk_parity_us
+version: 1
+created: 2026-12-19
+kind: etf
+description: US equity, international equity, long and intermediate Treasuries, gold and broad commodities.
+symbols: [SPY, EFA, TLT, IEF, GLD, DBC]
+pairs: []
+selection_date: null
+notes: Default list.

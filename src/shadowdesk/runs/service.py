@@ -21,10 +21,12 @@ import secrets
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import polars as pl
+import yaml
 from pydantic import BaseModel
 
 from shadowdesk import __version__
@@ -35,16 +37,24 @@ from shadowdesk.analytics.metrics import (
     SplitAdjustment,
     compute_metrics,
 )
-from shadowdesk.core.config import RunConfig
+from shadowdesk.core.config import OverlaySpec, RunConfig, SleeveSpec
 from shadowdesk.core.dataview import MarketPanel
 from shadowdesk.core.execution import ExecutionConfig
-from shadowdesk.core.ledger import BORROW_COST, DIVIDENDS, FEES, INTEREST, SLIPPAGE
+from shadowdesk.core.ledger import (
+    BORROW_COST,
+    DIVIDENDS,
+    FEES,
+    INTEREST,
+    MARGIN_INTEREST,
+    SLIPPAGE,
+)
 from shadowdesk.core.money import to_cents
 from shadowdesk.core.types import FillTiming
 from shadowdesk.data.calendars import calendar_for_symbol, previous_session, sessions_in_range
 from shadowdesk.data.quality import CheckStatus
 from shadowdesk.data.schema import ActionType, PriceBasis
 from shadowdesk.data.service import DataService
+from shadowdesk.data.symbols import normalize_symbol
 from shadowdesk.engines.base import EngineRequest, RunResult, RunStoppedError
 from shadowdesk.engines.reference import ReferenceEngine
 from shadowdesk.jobs.models import EventLevel, JobCancelledError, ProgressSink
@@ -58,12 +68,32 @@ from shadowdesk.runs.models import (
     UniverseUsed,
 )
 from shadowdesk.runs.store import RunStore, result_frames
+from shadowdesk.settings import CONFIG_DIR
+from shadowdesk.strategies.overlays.sdk import (
+    InvalidOverlayParamsError,
+    SleeveInfo,
+    UnknownOverlayError,
+    get_overlay,
+    parse_overlay_params,
+)
+from shadowdesk.strategies.overlays.stack import (
+    OverlaySetup,
+    SleeveSetup,
+    StackedStrategy,
+    StackError,
+    StackParams,
+    order_problem,
+)
 from shadowdesk.strategies.sdk import (
     InvalidParamsError,
     Strategy,
     UnknownStrategyError,
+    bind_universe,
     get_strategy,
     parse_params,
+    required_symbols,
+    requires_short,
+    setup_problem,
 )
 
 Clock = Callable[[], dt.datetime]
@@ -115,12 +145,28 @@ def _assumptions(config: RunConfig, trial_count: int) -> RunAssumptions:
             f"allowed, borrow {ex.borrow_cost_bps_per_year:g} bps/yr" if ex.allow_short else "off"
         ),
         gross_cap=ex.gross_cap,
+        margin=(
+            f"up to {ex.gross_cap - 1:.0%} of equity borrowed at the cash rate + "
+            f"{ex.margin_spread_bps_per_year:g} bps/yr"
+            if ex.gross_cap > 1
+            else "none (no leverage)"
+        ),
         risk_free=(
             f"constant {ex.cash_rate_annual:.2%}/yr on cash" if ex.cash_rate_annual else "none (0%)"
         ),
         trial_count=trial_count,
         research_family=config.research_family,
     )
+
+
+def load_asset_classes(path: Path | None = None) -> dict[str, str]:
+    """Symbol -> asset class from ``config/asset_classes.yaml`` (for position_caps)."""
+    raw = yaml.safe_load((path or CONFIG_DIR / "asset_classes.yaml").read_text(encoding="utf-8"))
+    return {
+        normalize_symbol(str(symbol)): str(cls)
+        for cls, symbols in (raw or {}).items()
+        for symbol in symbols or []
+    }
 
 
 def _new_run_id(now: dt.datetime) -> str:
@@ -143,39 +189,194 @@ class RunService:
 
     # ------------------------------------------------------------- preparation
 
-    def prepare(self, config: RunConfig) -> PreparedRun:
-        """Validate a config against the registry and the stored data; fast, no engine."""
-        try:
-            strategy = get_strategy(config.strategy)
-        except UnknownStrategyError as exc:
-            raise RunSetupError("strategy", f"unknown strategy {config.strategy!r}") from exc
-        try:
-            params = parse_params(strategy, config.params)
-        except InvalidParamsError as exc:
-            raise RunSetupError("params", str(exc)) from exc
+    def _resolve(
+        self,
+        strategy_id: str,
+        raw_params: dict[str, Any],
+        universe_name: str | None,
+        universe_version: int | None,
+        symbols: list[str] | None,
+        prefix: str,
+    ) -> tuple[Strategy, BaseModel, UniverseUsed | None, list[str]]:
+        """One strategy's class, parsed params, pinned universe and requested symbols.
 
+        ``prefix`` locates the strategy in the request ("" for a single run,
+        "sleeves.<i>." for a stack sleeve) so field errors point at the right input.
+        """
+        try:
+            strategy = get_strategy(strategy_id)
+        except UnknownStrategyError as exc:
+            raise RunSetupError(f"{prefix}strategy", f"unknown strategy {strategy_id!r}") from exc
+        try:
+            params = parse_params(strategy, raw_params)
+        except InvalidParamsError as exc:
+            raise RunSetupError(f"{prefix}params", str(exc)) from exc
         universe: UniverseUsed | None = None
-        if config.universe is not None:
+        if universe_name is not None:
             try:
-                u = self.data.universes.get(config.universe, config.universe_version)
+                u = self.data.universes.get(universe_name, universe_version)
             except KeyError as exc:
-                raise RunSetupError("universe", str(exc.args[0])) from exc
+                raise RunSetupError(f"{prefix}universe", str(exc.args[0])) from exc
             universe = UniverseUsed(name=u.name, version=u.version)
             requested = list(u.symbols)
-            config = config.model_copy(update={"universe_version": u.version})
+            params = bind_universe(strategy, params, list(u.pairs))
         else:
-            requested = list(config.symbols or [])
-        # A config resolved to its exact inputs, so the stored hash identifies them.
-        params_dump = params.model_dump(mode="json")
-        config = config.model_copy(update={"params": params_dump})
+            requested = list(symbols or [])
+        problem = setup_problem(strategy, params)
+        if problem is not None:
+            raise RunSetupError(f"{prefix}params", problem)
+        return strategy, params, universe, requested
 
+    def _check_needs(
+        self,
+        config: RunConfig,
+        strategy: Strategy,
+        params: BaseModel,
+        symbols: list[str],
+        prefix: str,
+    ) -> None:
+        name = strategy.meta.id
+        missing = [s for s in required_symbols(strategy, params) if s not in symbols]
+        if missing:
+            raise RunSetupError(
+                f"{prefix}params",
+                f"{name} needs {', '.join(missing)} in the run "
+                "(missing from the symbols or excluded)",
+            )
+        if requires_short(strategy, params) and not config.execution.allow_short:
+            raise RunSetupError(
+                "execution.allow_short",
+                f"{name} with these parameters needs shorting: allow it in the costs",
+            )
+
+    def _overlays(self, config: RunConfig) -> tuple[list[OverlaySetup], RunConfig]:
+        """Parse the overlays, fill data-driven defaults, and raise the gross cap for leverage."""
+        setups: list[OverlaySetup] = []
+        for i, spec in enumerate(config.overlays):
+            try:
+                overlay = get_overlay(spec.id)
+            except UnknownOverlayError as exc:
+                raise RunSetupError(f"overlays.{i}.id", f"unknown overlay {spec.id!r}") from exc
+            raw = dict(spec.params)
+            if spec.id == "position_caps" and not raw.get("asset_classes"):
+                raw["asset_classes"] = load_asset_classes()
+            try:
+                params = parse_overlay_params(overlay, raw)
+            except InvalidOverlayParamsError as exc:
+                raise RunSetupError(f"overlays.{i}.params", str(exc)) from exc
+            setups.append(OverlaySetup(overlay, params))
+        problem = order_problem(setups)
+        if problem is not None:
+            raise RunSetupError("overlays", problem)
+        execution = config.execution
+        for setup in setups:
+            leverage = getattr(setup.params, "max_leverage", None)
+            if setup.overlay.meta.id == "vol_target" and leverage is not None:
+                execution = execution.model_copy(
+                    update={"gross_cap": max(execution.gross_cap, float(leverage))}
+                )
+        resolved = [
+            OverlaySpec(id=s.overlay.meta.id, params=s.params.model_dump(mode="json"))
+            for s in setups
+        ]
+        return setups, config.model_copy(update={"overlays": resolved, "execution": execution})
+
+    def prepare(self, config: RunConfig) -> PreparedRun:
+        """Validate a config against the registry and the stored data; fast, no engine."""
+        overlays, config = self._overlays(config)
+        if config.sleeves:
+            return self._prepare_stack(config, overlays)
+        strategy, params, universe, requested = self._resolve(
+            config.strategy,
+            config.params,
+            config.universe,
+            config.universe_version,
+            config.symbols,
+            "",
+        )
+        update: dict[str, Any] = {"params": params.model_dump(mode="json")}
+        if universe is not None:
+            update["universe_version"] = universe.version
+        # A config resolved to its exact inputs, so the stored hash identifies them.
+        config = config.model_copy(update=update)
+        calendar = self._calendar(requested, "symbols")
+        symbols, excluded, warnings = self._usable(config, requested)
+        self._check_needs(config, strategy, params, symbols, "")
+        run_strategy: Strategy = strategy
+        run_params: BaseModel = params
+        if overlays:
+            family = strategy.meta.family
+            info = SleeveInfo(label=strategy.meta.id, strategy=strategy.meta.id, family=family)
+            sleeve = SleeveSetup(info, strategy, params, tuple(symbols))
+            run_strategy, run_params = self._stack(config, [sleeve], overlays)
+        return self._finish(
+            config, run_strategy, run_params, universe, symbols, excluded, calendar, warnings
+        )
+
+    def _stack(
+        self, config: RunConfig, sleeves: list[SleeveSetup], overlays: list[OverlaySetup]
+    ) -> tuple[Strategy, BaseModel]:
+        try:
+            stacked = StackedStrategy(sleeves, overlays)
+        except StackError as exc:
+            raise RunSetupError(exc.field, exc.message) from exc
+        return stacked, StackParams()
+
+    def _prepare_stack(self, config: RunConfig, overlays: list[OverlaySetup]) -> PreparedRun:
+        resolved: list[tuple[Strategy, BaseModel, UniverseUsed | None, list[str]]] = []
+        specs: list[SleeveSpec] = []
+        for i, spec in enumerate(config.sleeves or []):
+            item = self._resolve(
+                spec.strategy,
+                spec.params,
+                spec.universe,
+                spec.universe_version,
+                spec.symbols,
+                f"sleeves.{i}.",
+            )
+            resolved.append(item)
+            specs.append(
+                spec.model_copy(
+                    update={
+                        "params": item[1].model_dump(mode="json"),
+                        "universe_version": item[2].version if item[2] is not None else None,
+                    }
+                )
+            )
+        config = config.model_copy(update={"sleeves": specs})
+        requested = list(dict.fromkeys(s for item in resolved for s in item[3]))
+        calendar = self._calendar(requested, "sleeves")
+        symbols, excluded, warnings = self._usable(config, requested)
+        kept = set(symbols)
+        sleeves: list[SleeveSetup] = []
+        seen: dict[str, int] = {}
+        for i, (strategy, params, _, wanted) in enumerate(resolved):
+            mine = [s for s in wanted if s in kept]
+            if not mine:
+                raise RunSetupError(
+                    f"sleeves.{i}.universe", f"{strategy.meta.id}: no symbol has usable data"
+                )
+            self._check_needs(config, strategy, params, mine, f"sleeves.{i}.")
+            seen[strategy.meta.id] = seen.get(strategy.meta.id, 0) + 1
+            n = seen[strategy.meta.id]
+            label = strategy.meta.id if n == 1 else f"{strategy.meta.id}#{n}"
+            info = SleeveInfo(label=label, strategy=strategy.meta.id, family=strategy.meta.family)
+            sleeves.append(SleeveSetup(info, strategy, params, tuple(mine)))
+        stacked, params = self._stack(config, sleeves, overlays)
+        return self._finish(config, stacked, params, None, symbols, excluded, calendar, warnings)
+
+    def _calendar(self, requested: list[str], field_name: str) -> str:
         calendars = {calendar_for_symbol(s) for s in requested}
         if len(calendars) != 1:
             raise RunSetupError(
-                "symbols", f"symbols span several calendars ({', '.join(sorted(calendars))})"
+                field_name, f"symbols span several calendars ({', '.join(sorted(calendars))})"
             )
-        calendar = calendars.pop()
+        return calendars.pop()
 
+    def _usable(
+        self, config: RunConfig, requested: list[str]
+    ) -> tuple[list[str], list[ExcludedSymbol], list[str]]:
+        """Drop symbols without data or with unacknowledged quality errors."""
         reports = {r.symbol: r for r in self.data.quality_reports()}
         symbols: list[str] = []
         excluded: list[ExcludedSymbol] = []
@@ -197,7 +398,19 @@ class RunService:
             symbols.append(symbol)
         if not symbols:
             raise RunSetupError("symbols", "no symbol has usable data: ingest them first")
+        return symbols, excluded, warnings
 
+    def _finish(
+        self,
+        config: RunConfig,
+        strategy: Strategy,
+        params: BaseModel,
+        universe: UniverseUsed | None,
+        symbols: list[str],
+        excluded: list[ExcludedSymbol],
+        calendar: str,
+        warnings: list[str],
+    ) -> PreparedRun:
         sessions = sessions_in_range(calendar, config.start, config.end)
         if not sessions:
             raise RunSetupError("start", "no trading session between start and end")
@@ -334,6 +547,7 @@ class RunService:
                 borrow=balances.get(BORROW_COST, 0) / 100,
                 dividends=-balances.get(DIVIDENDS, 0) / 100,
                 interest=-balances.get(INTEREST, 0) / 100,
+                margin_interest=balances.get(MARGIN_INTEREST, 0) / 100,
             ),
             ledger_entries=len(result.ledger),
             warnings=warnings,
@@ -381,7 +595,9 @@ class RunService:
                 panel=panel,
                 strategy=strategy,
                 params=parse_params(strategy, {}),
-                execution=config.execution.model_copy(update={"allow_short": False}),
+                execution=config.execution.model_copy(
+                    update={"allow_short": False, "gross_cap": min(1.0, config.execution.gross_cap)}
+                ),
                 price_basis=config.price_basis,
                 initial_capital_cents=to_cents(config.initial_capital),
             )

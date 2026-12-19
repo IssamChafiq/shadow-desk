@@ -169,6 +169,32 @@ def test_quality_errors_exclude_unless_acknowledged(client: TestClient) -> None:
         ({"execution": {"leverage": 3}}, ["body", "execution", "leverage"]),
         ({"symbols": ["FAKEZ"]}, ["body", "symbols"]),
         ({"symbols": ["FAKEA", "MC.PA"]}, ["body", "symbols"]),
+        ({"strategy": "dual_momentum"}, ["body", "params"]),  # SPY, EFA, SHY, IEF missing
+        (
+            {"strategy": "ts_momentum", "params": {"long_short": True}},
+            ["body", "execution.allow_short"],
+        ),
+        ({"execution": {"gross_cap": 1.5}}, ["body"]),  # leverage needs vol_target
+        ({"overlays": [{"id": "nope"}]}, ["body", "overlays.0.id"]),
+        ({"overlays": [{"id": "stops", "params": {"atr_mult": 0}}]}, ["body", "overlays.0.params"]),
+        ({"overlays": [{"id": "vol_target"}, {"id": "stops"}]}, ["body", "overlays"]),
+        ({"sleeves": [{"strategy": "sma_cross", "symbols": ["FAKEA"]}]}, ["body"]),
+        (
+            {
+                "strategy": "stack",
+                "symbols": None,
+                "sleeves": [{"strategy": "nope", "symbols": ["FAKEA"]}],
+            },
+            ["body", "sleeves.0.strategy"],
+        ),
+        (
+            {
+                "strategy": "stack",
+                "symbols": None,
+                "sleeves": [{"strategy": "sma_cross", "symbols": ["FAKEZ"]}],
+            },
+            ["body", "symbols"],
+        ),
     ],
 )
 def test_invalid_requests_are_field_errors(
@@ -353,7 +379,32 @@ def test_defaults_trials_overlays_and_sort(client: TestClient) -> None:
         ("backtrader", False),
         ("nautilus", False),
     ]
-    assert client.get(f"{API}/overlays").json() == []
+    overlays = client.get(f"{API}/overlays").json()
+    assert [o["stage"] for o in overlays] == ["sleeve"] * 2 + ["combine"] + ["portfolio"] * 3
+    vt = next(o for o in overlays if o["id"] == "vol_target")
+    assert vt["default_params"]["target_vol"] == 0.10 and vt["references"]
+    assert "max_leverage" in vt["params_schema"]["properties"]
+    presets = client.get(f"{API}/presets").json()
+    desk = presets[0]
+    assert desk["id"] == "desk_stack" and desk["strategy"] == "stack"
+    assert [s["strategy"] for s in desk["sleeves"]] == [
+        "ts_momentum",
+        "xs_momentum",
+        "rsi2_mr",
+        "zscore_mr",
+    ]
+    assert [o["id"] for o in desk["overlays"]] == [
+        "regime_gate",
+        "ensemble",
+        "vol_target",
+        "position_caps",
+    ]
+    parity = client.get(f"{API}/strategies/sma_cross").json()["parity"]
+    assert [(p["engine"], p["status"]) for p in parity] == [
+        ("reference", "exact"),
+        ("backtrader", "pending"),
+        ("nautilus", "pending"),
+    ]
 
     family = "buy_and_hold:custom-x"
     assert client.get(f"{API}/trials/{family}").json() == {
@@ -382,3 +433,52 @@ def test_symbol_chart_rescales_indicators_across_a_split(client: TestClient) -> 
     for candle, value in zip(chart["candles"], fast["values"], strict=True):
         if value is not None and candle["session"] < "2020-08-31":
             assert value == pytest.approx(candle["close"], rel=0.1)
+
+
+def test_a_stack_run_end_to_end(client: TestClient) -> None:
+    sleeves = [
+        {"strategy": "sma_cross", "symbols": ["FAKEA", "FAKEB"], "params": {"fast": 10}},
+        {"strategy": "risk_parity", "symbols": ["FAKEA", "FAKEB"]},
+        {"strategy": "sma_cross", "symbols": ["FAKEB"]},
+    ]
+    overlays = [
+        {"id": "regime_gate"},
+        {"id": "ensemble", "params": {"method": "equal_risk"}},
+        {"id": "vol_target", "params": {"target_vol": 0.08}},
+        {"id": "position_caps", "params": {"max_weight": 0.6}},
+    ]
+    run_id = start_run(client, strategy="stack", symbols=None, sleeves=sleeves, overlays=overlays)
+    run = client.get(f"{API}/runs/{run_id}").json()
+    config = run["config"]
+    assert [s["strategy"] for s in config["sleeves"]] == ["sma_cross", "risk_parity", "sma_cross"]
+    assert config["sleeves"][0]["params"] == {"fast": 10, "slow": 200}
+    assert config["overlays"][3]["params"]["asset_classes"]["SPY"] == "equity"
+    assert config["execution"]["gross_cap"] == 2.0  # raised to vol_target's max_leverage
+    a = run["assumptions"]
+    assert a["research_family"] == "stack:risk_parity+sma_cross"
+    assert a["margin"].startswith("up to 100% of equity borrowed")
+    assert run["symbols"] == ["FAKEA", "FAKEB"]
+    assert "margin_interest" in run["costs"]
+
+    stack = client.get(f"{API}/runs/{run_id}/stack").json()
+    assert len(stack["sessions"]) > 100
+    assert {"stack.gross", "sleeve.sma_cross.raw_gross", "sleeve.sma_cross#2.raw_gross"} <= set(
+        stack["series"]
+    )
+    assert all(len(v) == len(stack["sessions"]) for v in stack["series"].values())
+
+    trades = client.get(f"{API}/runs/{run_id}/trades").json()
+    assert trades and "ensemble equal_risk" in trades[0]["reason"]
+
+    single = start_run(client, overlays=[{"id": "position_caps", "params": {"max_weight": 0.3}}])
+    single_run = client.get(f"{API}/runs/{single}").json()
+    assert single_run["assumptions"]["research_family"].startswith("sma_cross:custom-")
+    assert client.get(f"{API}/runs/{single}/stack").json()["series"]["stack.gross"]
+    plain = start_run(client)
+    assert client.get(f"{API}/runs/{plain}/stack").json() == {"sessions": [], "series": {}}
+
+    used = client.get(f"{API}/runs", params={"uses": "risk_parity"}).json()
+    assert used["total"] == 1 and used["items"][0]["sleeves"][1] == "risk_parity"
+    assert client.get(f"{API}/runs", params={"uses": "sma_cross"}).json()["total"] == 3
+    summary = used["items"][0]
+    assert summary["overlays"] == ["regime_gate", "ensemble", "vol_target", "position_caps"]

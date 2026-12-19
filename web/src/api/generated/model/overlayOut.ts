@@ -4,11 +4,22 @@
  * Shadow Desk API
  * OpenAPI spec version: 0.1.0
  */
+import type { OverlayOutDefaultParams } from './overlayOutDefaultParams';
 import type { OverlayOutParamsSchema } from './overlayOutParamsSchema';
+import type { OverlayOutStage } from './overlayOutStage';
+import type { Reference } from './reference';
 
 export interface OverlayOut {
+  default_params: OverlayOutDefaultParams;
   id: string;
   name: string;
   params_schema: OverlayOutParamsSchema;
+  /** The output depends on the overlay's own past decisions (stops, brake). */
+  path_dependent: boolean;
+  rationale_md: string;
+  references: Reference[];
+  rules_md: string;
+  /** sleeve: each sleeve alone; combine: merges sleeves; portfolio: the whole book. */
+  stage: OverlayOutStage;
   summary: string;
 }

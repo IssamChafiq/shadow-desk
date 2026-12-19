@@ -16,6 +16,7 @@ account                    normal      meaning
 ``fees``                   debit       commissions paid (expense)
 ``slippage``               debit       spread and impact paid versus the reference
 ``borrow_cost``            debit       fees for borrowing shares sold short
+``margin_interest``        debit       interest paid on borrowed cash (negative cash)
 ``dividends``              credit      dividends received (paid when short)
 ``interest``               credit      interest earned on cash
 ``realized_pnl``           credit      gains on closed positions (losses are debits)
@@ -41,6 +42,7 @@ CASH = "cash"
 FEES = "fees"
 SLIPPAGE = "slippage"
 BORROW_COST = "borrow_cost"
+MARGIN_INTEREST = "margin_interest"
 DIVIDENDS = "dividends"
 INTEREST = "interest"
 REALIZED_PNL = "realized_pnl"

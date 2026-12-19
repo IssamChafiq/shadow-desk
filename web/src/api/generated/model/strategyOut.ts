@@ -4,6 +4,7 @@
  * Shadow Desk API
  * OpenAPI spec version: 0.1.0
  */
+import type { EngineParity } from './engineParity';
 import type { Reference } from './reference';
 import type { StrategyOutDefaultParams } from './strategyOutDefaultParams';
 import type { StrategyOutFamily } from './strategyOutFamily';
@@ -14,12 +15,18 @@ export interface StrategyOut {
   data_requirements: string[];
   default_params: StrategyOutDefaultParams;
   default_universe: string;
+  /** Conditions in which the strategy loses. */
+  failure_modes: string[];
   family: StrategyOutFamily;
   id: string;
   name: string;
   /** JSON Schema of the parameters (drives forms). */
   params_schema: StrategyOutParamsSchema;
+  /** Cross-engine parity status. */
+  parity?: EngineParity[];
   rationale_md: string;
   references: Reference[];
+  /** The exact rules in plain language (markdown). */
+  rules_md: string;
   summary: string;
 }

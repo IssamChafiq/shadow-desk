@@ -42,6 +42,27 @@ const RUN = {
   metric_definitions: { sharpe: 'Mean daily excess return / its standard deviation x sqrt(252).' },
   data_changed: false,
 }
+const STACK_ID = 'r-20261219-130000-abcdef'
+const STACK_RUN = {
+  ...RUN,
+  run_id: STACK_ID,
+  universe: null,
+  config: {
+    ...RUN.config,
+    strategy: 'stack',
+    params: {},
+    universe: null,
+    universe_version: null,
+    sleeves: [
+      { strategy: 'sma_cross', params: { fast: 50, slow: 200 }, universe: 'fake_universe', universe_version: 1, symbols: null },
+      { strategy: 'buy_and_hold', params: {}, universe: null, universe_version: null, symbols: ['FAKEA'] },
+    ],
+    overlays: [{ id: 'vol_target', params: { target_vol: 0.1, max_leverage: 2 } }],
+    execution: { ...RUN.config.execution, gross_cap: 2 },
+  },
+  assumptions: { ...RUN.assumptions, gross_cap: 2, margin: 'up to 100% of equity borrowed at the cash rate + 100 bps/yr', research_family: 'stack:buy_and_hold+sma_cross' },
+}
+
 const TRADES = [
   { session: '2016-01-05', decided_on: '2016-01-04', symbol: 'FAKEA', side: 'buy', quantity: 100, reference_price: 50, fill_price: 50.01, commission: 2.5, slippage_cost: 1, reason: 'SMA(50) 49.1 > SMA(200) 47.2: long 50%' },
 ]
@@ -56,6 +77,12 @@ beforeEach(() => {
     const method = init?.method ?? 'GET'
     if (url.startsWith('/api/v1/health')) return json({ status: 'ok', app_version: '0', python_version: '3.12', git_commit: null, paper_only: true, latest_session: null, worker_online: true, queued_jobs: 0, running_jobs: 0 })
     if (url === `/api/v1/runs/${ID}`) return json(RUN)
+    if (url === `/api/v1/runs/${STACK_ID}`) return json(STACK_RUN)
+    if (url === `/api/v1/runs/${STACK_ID}/stack`)
+      return json({
+        sessions: ['2016-01-04', '2016-01-05'],
+        series: { 'sleeve.sma_cross.gross': [0.3, 0.4], 'sleeve.buy_and_hold.gross': [0.5, 0.5], 'vol_target.scale': [1.2, 1.4], 'stack.gross': [0.8, 0.9] },
+      })
     if (url === `/api/v1/runs/${ID}/equity`) return json({ sessions: ['2016-01-04'], equity: [100000], cash: [100000], gross_exposure: [0], net_exposure: [0], benchmark_equity: [100000] })
     if (url === `/api/v1/runs/${ID}/drawdown`) return json({ sessions: ['2016-01-04'], drawdown: [0], benchmark_drawdown: [0] })
     if (url === `/api/v1/runs/${ID}/analytics`) return json({ sessions: ['2016-01-04'], monthly: [{ year: 2016, month: 1, value: 0, sessions: 1 }], yearly: [{ year: 2016, month: null, value: 0, sessions: 1 }], rolling_window: 252, rolling_sharpe: [null], rolling_volatility: [null], gross_exposure: [0], net_exposure: [0], cumulative_costs: [0], cost_share_of_initial: [0], cost_annual_bps: 12.5 })
@@ -133,5 +160,24 @@ describe('Run detail page', () => {
   it('has a designed not-found state', async () => {
     renderAt('/runs/r-20240101-000000-000000')
     expect(await screen.findByText('Run not found')).toBeInTheDocument()
+  })
+
+  it('shows how a stack built its book', async () => {
+    const user = userEvent.setup()
+    renderAt(`/runs/${STACK_ID}`)
+    expect(await screen.findByRole('heading', { name: 'stack of sma_cross + buy_and_hold' })).toBeInTheDocument()
+    expect(within(screen.getByLabelText('Assumptions')).getByText(/gross cap 2x, margin up to 100%/)).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Stack' }))
+    expect(await screen.findByRole('img', { name: 'Stacked gross exposure by sleeve' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Overlay scales and regime states over time' })).toBeInTheDocument()
+    expect(screen.getByText('sma_cross on fake_universe v1 · buy_and_hold on FAKEA')).toBeInTheDocument()
+    expect(screen.getByText('vol_target')).toBeInTheDocument()
+    expect(screen.getByText(/× 1\.40/)).toBeInTheDocument()
+  })
+
+  it('has no Stack tab for a plain run', async () => {
+    renderAt(`/runs/${ID}`)
+    await screen.findByRole('tab', { name: 'Config' })
+    expect(screen.queryByRole('tab', { name: 'Stack' })).not.toBeInTheDocument()
   })
 })

@@ -64,6 +64,14 @@ class TargetRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class StackPoint:
+    """How a composite target was built on one session (``TargetPortfolio.trace``)."""
+
+    session: dt.date
+    values: Mapping[str, float]
+
+
+@dataclass(frozen=True, slots=True)
 class OrderRecord:
     """What became of an order intent: filled, skipped, or still pending at the end."""
 
@@ -108,6 +116,8 @@ class RunResult:
     actions: list[ActionRecord]
     ledger: Ledger
     warnings: list[str] = field(default_factory=list)
+    stack: list[StackPoint] = field(default_factory=list)
+    """Per-session trace of a composite (sleeve exposures, overlay scales); empty otherwise."""
 
     @property
     def final_equity_cents(self) -> int:

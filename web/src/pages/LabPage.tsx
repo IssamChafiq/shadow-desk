@@ -1,12 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { FlaskConical, Layers, Lock, Play } from 'lucide-react'
+import { FlaskConical, Layers, Lock, Play, Sparkles } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, FormProvider, type Resolver, useForm, useWatch } from 'react-hook-form'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { useGetDataQuality, useListDataSymbols } from '@/api/generated/endpoints/data/data'
 import { useCreateRun, useGetRun, useGetRunDefaults, useGetTrials } from '@/api/generated/endpoints/runs/runs'
-import { useListOverlays, useListStrategies } from '@/api/generated/endpoints/strategies/strategies'
+import { useListOverlays, useListPresets, useListStrategies } from '@/api/generated/endpoints/strategies/strategies'
 import { useGetHealth } from '@/api/generated/endpoints/system/system'
 import { useListUniverses } from '@/api/generated/endpoints/universes/universes'
 import type { EngineOption, RunDefaults, StrategyOut, UniverseOut } from '@/api/generated/model'
@@ -26,14 +26,18 @@ import {
   type LabValues,
   type Preset,
   TOP_LEVEL_FIELDS,
+  applyRunPreset,
   fromRunConfig,
   labSchema,
   loadDraft,
   presetRange,
   researchFamily,
   saveDraft,
+  stackFamily,
   toRunRequest,
 } from '@/features/lab/labForm'
+import { OverlayBuilder } from '@/features/lab/OverlayBuilder'
+import { SleevesBuilder } from '@/features/lab/SleevesBuilder'
 import { JobCard } from '@/features/jobs/JobCard'
 import { RunsTable } from '@/features/runs/RunsTable'
 import { parseSymbols } from '@/lib/format'
@@ -63,6 +67,9 @@ function defaultValues(strategies: StrategyOut[], universes: UniverseOut[], defa
   const universe = universes.find((u) => u.name === strategy.default_universe)?.name ?? universes[0]?.name ?? ''
   const { start, end } = presetRange('10y', latest, null)
   return {
+    mode: 'single',
+    sleeves: [],
+    overlays: [],
     strategy: strategy.id,
     params: { ...strategy.default_params },
     target: universe ? 'universe' : 'symbols',
@@ -166,10 +173,11 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
   const form = useForm<LabValues>({ defaultValues: initial, resolver })
   const { register, control, setValue, handleSubmit, setError, formState } = form
 
-  const [strategyId, target, universe, symbolsText, universeVersion, execution] = useWatch({
+  const [strategyId, target, universe, symbolsText, universeVersion, execution, mode, sleeves, chosenOverlays] = useWatch({
     control,
-    name: ['strategy', 'target', 'universe', 'symbols', 'universe_version', 'execution'],
+    name: ['strategy', 'target', 'universe', 'symbols', 'universe_version', 'execution', 'mode', 'sleeves', 'overlays'],
   })
+  const stack = mode === 'stack'
   const strategy = strategies.find((s) => s.id === strategyId) ?? strategies[0]!
   const paramSpecs = useMemo(() => fieldSpecs(strategy.params_schema as JsonSchema), [strategy])
   useEffect(() => {
@@ -182,7 +190,10 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
 
   const coverage = useListDataSymbols({ universe }, { query: { enabled: target === 'universe' && Boolean(universe) } })
   const quality = useGetDataQuality()
-  const overlays = useListOverlays()
+  const overlaysQuery = useListOverlays()
+  const overlayCatalog = overlaysQuery.data?.status === 200 ? overlaysQuery.data.data : []
+  const presetsQuery = useListPresets()
+  const runPresets = presetsQuery.data?.status === 200 ? presetsQuery.data.data : []
   const coverageItems = coverage.data?.status === 200 ? coverage.data.data.items : []
   const earliest = coverageItems.map((c) => c.first_date).filter((d): d is string => Boolean(d)).sort()[0] ?? null
   const selectedSymbols = target === 'universe' ? coverageItems.map((c) => c.symbol) : parseSymbols(symbolsText)
@@ -190,7 +201,7 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
     (r) => r.status === 'error' && selectedSymbols.includes(r.symbol),
   )
 
-  const [family, setFamily] = useState<string | null>(null)
+  const [singleFamily, setFamily] = useState<string | null>(null)
   useEffect(() => {
     let live = true
     void researchFamily(strategyId, target, universe, symbolsText).then((f) => live && setFamily(f))
@@ -198,6 +209,7 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
       live = false
     }
   }, [strategyId, target, universe, symbolsText])
+  const family = stack ? stackFamily(sleeves) : singleFamily
   const trials = useGetTrials(family ?? '', { query: { enabled: Boolean(family) } })
   const nextTrial = trials.data?.status === 200 ? trials.data.data.next_trial : null
 
@@ -205,6 +217,47 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
   const [formErrors, setFormErrors] = useState<string[]>([])
   const create = useCreateRun()
   const [compare, setCompare] = useState<string[]>([])
+
+  const volTarget = chosenOverlays.find((o) => o.id === 'vol_target')
+  const leverage = volTarget ? Math.max(Number(execution.gross_cap ?? 1), Number(volTarget.params.max_leverage ?? 2)) : null
+  const shortingStrategies = (stack ? sleeves.map((sl) => sl.strategy) : [strategyId])
+    .map((id) => strategies.find((x) => x.id === id))
+    .filter((x): x is StrategyOut => Boolean(x?.can_short))
+  const shortingHint = shortingStrategies.length > 0 && !execution.allow_short
+
+  const setMode = (next: 'single' | 'stack') => {
+    setValue('mode', next, { shouldDirty: true })
+    if (next === 'stack' && form.getValues('sleeves').length === 0) {
+      setValue('sleeves', [
+        {
+          strategy: strategy.id,
+          params: { ...form.getValues('params') },
+          target,
+          universe,
+          universe_version: universeVersion,
+          symbols: symbolsText,
+        },
+      ])
+    }
+  }
+
+  const loadRunPreset = (id: string) => {
+    const preset = runPresets.find((x) => x.id === id)
+    if (!preset) return
+    const next = applyRunPreset(form.getValues(), preset)
+    const withParams = {
+      ...next,
+      sleeves: next.sleeves.map((sl) => ({
+        ...sl,
+        params: { ...(strategies.find((x) => x.id === sl.strategy)?.default_params ?? {}), ...sl.params },
+      })),
+      overlays: next.overlays.map((o) => ({
+        ...o,
+        params: { ...(overlayCatalog.find((c) => c.id === o.id)?.default_params ?? {}), ...o.params },
+      })),
+    }
+    form.reset(withParams, { keepDefaultValues: true })
+  }
 
   const frictionless = ['commission_bps', 'commission_min', 'half_spread_bps', 'impact_k'].every((k) => Number(execution[k] ?? 0) === 0)
 
@@ -233,6 +286,7 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
       }
       const isField = (path: string) =>
         TOP_LEVEL_FIELDS.has(path) ||
+        /^sleeves\.\d+\.(universe|symbols)$/.test(path) ||
         (path.startsWith('params.') && paramSpecs.some((s) => `params.${s.name}` === path)) ||
         (path.startsWith('execution.') && executionSpecs.some((s) => `execution.${s.name}` === path))
       const mapped = mapProblem(response.data, isField)
@@ -266,9 +320,27 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
           <Card>
             <CardHeader>
               <CardTitle>Strategy</CardTitle>
-              <CardDescription>{strategy.summary}</CardDescription>
+              <CardDescription>{stack ? 'Several strategies (sleeves), each on its own symbols, combined by the overlays.' : strategy.summary}</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex gap-2" role="radiogroup" aria-label="Run type">
+                  {(['single', 'stack'] as const).map((m) => (
+                    <Button key={m} type="button" role="radio" aria-checked={mode === m} variant={mode === m ? 'secondary' : 'ghost'} size="sm" onClick={() => setMode(m)}>
+                      {m === 'single' ? 'Single strategy' : 'Stack'}
+                    </Button>
+                  ))}
+                </div>
+                {runPresets.map((preset) => (
+                  <Button key={preset.id} type="button" variant="outline" size="sm" className="ml-auto" title={preset.summary} onClick={() => loadRunPreset(preset.id)}>
+                    <Sparkles className="size-4" aria-hidden /> {preset.name}
+                  </Button>
+                ))}
+              </div>
+              {stack ? (
+                <SleevesBuilder strategies={strategies} universes={universes} />
+              ) : (
+              <>
               <div className="grid gap-1.5">
                 <Label htmlFor="strategy">Strategy</Label>
                 <Select value={strategyId} onValueChange={chooseStrategy}>
@@ -317,6 +389,8 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
                 <h3 className="mb-2 text-sm font-medium">Parameters</h3>
                 <SchemaFields specs={paramSpecs} prefix="params" />
               </div>
+              </>
+              )}
             </CardContent>
           </Card>
 
@@ -325,13 +399,16 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
               <CardTitle className="flex items-center gap-2">
                 <Layers className="size-4" aria-hidden /> Overlays
               </CardTitle>
-              <CardDescription>Transforms applied to the strategy's targets: volatility targeting, regime filter, caps, stops.</CardDescription>
+              <CardDescription>Transforms of the targets, in order: each-sleeve overlays (regime gate, stops), the ensemble, then portfolio overlays (drawdown brake, vol target, caps).</CardDescription>
             </CardHeader>
-            <CardContent className="flex items-center justify-between gap-4 text-sm text-muted-foreground">
-              {overlays.data?.status === 200 && overlays.data.data.length > 0
-                ? `${overlays.data.data.length} overlay(s) available.`
-                : 'The overlay stack builder (drag to reorder) arrives with the overlays themselves.'}
-              <Badge variant="outline">Not available yet</Badge>
+            <CardContent className="grid gap-3">
+              <OverlayBuilder catalog={overlayCatalog} />
+              {leverage != null && leverage > 1 && (
+                <p className="text-xs text-muted-foreground" role="note">
+                  Leverage: the vol target may lift gross exposure to {leverage}x. Borrowed cash pays the cash rate plus the margin spread, shown as
+                  margin interest in the costs.
+                </p>
+              )}
             </CardContent>
           </Card>
 
@@ -340,6 +417,10 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
               <CardTitle>Universe and period</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4">
+              {stack ? (
+                <p className="text-sm text-muted-foreground">A stack takes its symbols from its sleeves.</p>
+              ) : (
+              <>
               <div className="flex gap-2" role="radiogroup" aria-label="Symbols from">
                 {(['universe', 'symbols'] as const).map((t) => (
                   <Button
@@ -393,6 +474,8 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
                   <p className="text-xs text-muted-foreground">Separated by commas or spaces. Every symbol must be ingested on the Data page.</p>
                   {error('symbols') && <p role="alert" className="text-xs text-destructive">{error('symbols')}</p>}
                 </div>
+              )}
+              </>
               )}
 
               {qualityErrors.length > 0 && (
@@ -495,7 +578,13 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
               </CardTitle>
               <CardDescription>Defaults come from the settings. Costs are on by default.</CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="grid gap-3">
+              {shortingHint && (
+                <p className="text-xs text-muted-foreground" role="note">
+                  {shortingStrategies.map((x) => x.name).join(', ')} can short. Shorting is off: short targets are set to zero, and strategies that need it
+                  (pairs, long-short settings) are refused. Turn on “Allow short” to use it.
+                </p>
+              )}
               <SchemaFields specs={executionSpecs} prefix="execution" optionLabels={FILL_LABELS} />
             </CardContent>
           </Card>

@@ -10,6 +10,8 @@ export type ListRunsParams = {
   strategy?: string | null;
   /** Research family (strategy:universe). */
   family?: string | null;
+  /** Runs of this strategy, alone or as a stack sleeve. */
+  uses?: string | null;
   /**
    * @minimum 1
    * @maximum 200

@@ -5,8 +5,10 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ExecutionConfig } from './executionConfig';
+import type { OverlaySpec } from './overlaySpec';
 import type { PriceBasis } from './priceBasis';
 import type { RunConfigParams } from './runConfigParams';
+import type { SleeveSpec } from './sleeveSpec';
 
 /**
  * A frozen backtest request: strategy, data, period, capital and execution model.
@@ -22,9 +24,12 @@ export interface RunConfig {
      * @exclusiveMinimum 0
      */
   initial_capital?: number;
+  /** @maxItems 12 */
+  overlays?: OverlaySpec[];
   params?: RunConfigParams;
   price_basis?: PriceBasis;
   seed?: number;
+  sleeves?: SleeveSpec[] | null;
   start: string;
   /**
      * @minLength 1

@@ -255,3 +255,26 @@ export function correlationOption(theme: ChartTheme, labels: string[], matrix: (
     series: [{ type: 'heatmap', data: cells, label: { show: true, color: theme.text, formatter: (p: { value: [number, number, number | null] }) => ratio(p.value[2]) } }],
   }
 }
+
+/** Gross exposure each sleeve contributes after the ensemble, stacked (Run detail, Stack tab). */
+export function sleeveExposureOption(theme: ChartTheme, sessions: string[], labels: string[], values: Value[][]): EChartsCoreOption {
+  return {
+    ...base(theme, sessions),
+    tooltip: { ...(base(theme, sessions).tooltip as object), valueFormatter: pct },
+    yAxis: valueAxis(theme, (v) => formatPercent(asNumber(v), 0), { min: 0 }),
+    series: labels.map((label, i) => {
+      const color = theme.series[i % theme.series.length]!
+      return line(label, values[i] ?? [], color, { stack: 'sleeves', areaStyle: { opacity: 0.35, color } })
+    }),
+  }
+}
+
+/** Overlay multipliers and states over time (vol-target scale, regime share on, brake). */
+export function overlayStateOption(theme: ChartTheme, sessions: string[], labels: string[], values: Value[][]): EChartsCoreOption {
+  return {
+    ...base(theme, sessions),
+    tooltip: { ...(base(theme, sessions).tooltip as object), valueFormatter: ratio },
+    yAxis: valueAxis(theme, ratio),
+    series: labels.map((label, i) => line(label, values[i] ?? [], theme.series[i % theme.series.length]!, { step: label.endsWith('on') ? 'end' : undefined })),
+  }
+}

@@ -22,7 +22,7 @@ from enum import StrEnum
 from pathlib import Path
 
 import polars as pl
-from sqlalchemy import delete, func, insert, literal_column, select, update
+from sqlalchemy import ColumnElement, delete, func, insert, literal_column, or_, select, update
 
 from shadowdesk.core.ledger import JournalEntry
 from shadowdesk.data.store import atomic_write_text
@@ -35,7 +35,10 @@ from shadowdesk.runs.models import RunRecord
 log = get_logger(__name__)
 
 RUN_ID_RE = re.compile(r"^r-\d{8}-\d{6}-[0-9a-f]{6}$")
-TABLES = ("equity", "fills", "orders", "targets", "positions", "actions", "ledger")
+TABLES = ("equity", "fills", "orders", "targets", "positions", "actions", "ledger", "stack")
+
+STACK_SCHEMA = {"session": pl.Date, "key": pl.String, "value": pl.Float64}
+"""Long format of a composite run's trace: one row per session and traced number."""
 
 
 class RunNotFoundError(KeyError):
@@ -169,7 +172,21 @@ def result_frames(
         "positions": positions,
         "actions": actions,
         "ledger": _ledger_frame(result.ledger.entries),
+        "stack": pl.DataFrame(
+            {
+                "session": [p.session for p in result.stack for _ in p.values],
+                "key": [k for p in result.stack for k in p.values],
+                "value": [v for p in result.stack for v in p.values.values()],
+            },
+            schema=STACK_SCHEMA,
+        ),
     }
+
+
+def _uses(strategy_id: str) -> ColumnElement[bool]:
+    """Runs of ``strategy_id`` on its own or as a sleeve of a composite run."""
+    as_sleeve = RunIndex.sleeves.contains(f",{strategy_id},", autoescape=True)
+    return or_(RunIndex.strategy == strategy_id, as_sleeve)
 
 
 class IndexStatus:
@@ -221,13 +238,17 @@ class RunStore:
         if name not in TABLES:
             raise KeyError(name)
         self.load(run_id)  # only complete runs
-        return pl.read_parquet(self.path(run_id) / f"{name}.parquet")
+        path = self.path(run_id) / f"{name}.parquet"
+        if name == "stack" and not path.is_file():
+            return pl.DataFrame(schema=STACK_SCHEMA)  # older runs
+        return pl.read_parquet(path)
 
     def list(
         self,
         *,
         strategy: str | None = None,
         family: str | None = None,
+        uses: str | None = None,
         limit: int = 100,
         offset: int = 0,
         sort: RunSort = RunSort.CREATED_AT,
@@ -238,6 +259,8 @@ class RunStore:
             query = query.where(RunIndex.strategy == strategy)
         if family:
             query = query.where(RunIndex.research_family == family)
+        if uses:
+            query = query.where(_uses(uses))
         if sort is RunSort.SHARPE:
             query = query.order_by(RunIndex.sharpe.is_(None), RunIndex.sharpe.desc())
         query = query.order_by(RunIndex.created_at.desc(), literal_column("rowid").desc())
@@ -251,12 +274,16 @@ class RunStore:
                 log.warning("run_index_orphan", run_id=run_id)
         return records
 
-    def count(self, *, strategy: str | None = None, family: str | None = None) -> int:
+    def count(
+        self, *, strategy: str | None = None, family: str | None = None, uses: str | None = None
+    ) -> int:
         query = select(func.count()).where(RunIndex.status == IndexStatus.COMPLETED)
         if strategy:
             query = query.where(RunIndex.strategy == strategy)
         if family:
             query = query.where(RunIndex.research_family == family)
+        if uses:
+            query = query.where(_uses(uses))
         with self.db.read() as conn:
             return int(conn.execute(query).scalar_one())
 
@@ -303,6 +330,11 @@ class RunStore:
             "price_basis": record.assumptions.price_basis.value,
             "config_hash": record.config_hash,
             "sharpe": record.metrics.sharpe,
+            "sleeves": (
+                "," + ",".join(s.strategy for s in record.config.sleeves) + ","
+                if record.config.sleeves
+                else None
+            ),
         }
 
     def _reserve(self, record: RunRecord) -> int:

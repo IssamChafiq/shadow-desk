@@ -43,8 +43,8 @@ export interface ExecutionConfig {
   /** Allow buying fractions of a share. */
   fractional_shares?: boolean;
   /**
-     * Maximum sum of |weights|; larger targets are scaled down.
-     * @maximum 1
+     * Maximum sum of |weights|; larger targets are scaled down. Above 1 (leverage, up to 2) only with a vol_target overlay.
+     * @maximum 2
      * @exclusiveMinimum 0
      */
   gross_cap?: number;
@@ -60,6 +60,12 @@ export interface ExecutionConfig {
      * @maximum 10
      */
   impact_k?: number;
+  /**
+     * Borrowed cash pays the cash rate plus this spread (100 = 1 %).
+     * @minimum 0
+     * @maximum 2000
+     */
+  margin_spread_bps_per_year?: number;
   /**
      * Skip trades smaller than this weight change (0.02 = 2 % of equity).
      * @minimum 0

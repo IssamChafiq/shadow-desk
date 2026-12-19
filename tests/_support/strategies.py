@@ -27,6 +27,8 @@ SCRIPTED_META = StrategyMeta(
     data_requirements=["daily_ohlcv"],
     default_universe="none",
     can_short=True,
+    rules_md="Follow the schedule.",
+    failure_modes=["Not a real strategy."],
 )
 
 

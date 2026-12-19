@@ -501,6 +501,11 @@
             "title": "Interest",
             "type": "number"
           },
+          "margin_interest": {
+            "default": 0.0,
+            "title": "Margin Interest",
+            "type": "number"
+          },
           "slippage": {
             "title": "Slippage",
             "type": "number"
@@ -629,6 +634,35 @@
           "available"
         ],
         "title": "EngineOption",
+        "type": "object"
+      },
+      "EngineParity": {
+        "properties": {
+          "engine": {
+            "title": "Engine",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "exact",
+              "pending",
+              "within_tolerance",
+              "failing"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "engine",
+          "status",
+          "note"
+        ],
+        "title": "EngineParity",
         "type": "object"
       },
       "EquitySeries": {
@@ -790,9 +824,9 @@
           },
           "gross_cap": {
             "default": 1.0,
-            "description": "Maximum sum of |weights|; larger targets are scaled down.",
+            "description": "Maximum sum of |weights|; larger targets are scaled down. Above 1 (leverage, up to 2) only with a vol_target overlay.",
             "exclusiveMinimum": 0.0,
-            "maximum": 1.0,
+            "maximum": 2.0,
             "title": "Gross exposure cap",
             "type": "number"
           },
@@ -810,6 +844,14 @@
             "maximum": 10.0,
             "minimum": 0.0,
             "title": "Market impact k",
+            "type": "number"
+          },
+          "margin_spread_bps_per_year": {
+            "default": 100.0,
+            "description": "Borrowed cash pays the cash rate plus this spread (100 = 1 %).",
+            "maximum": 2000.0,
+            "minimum": 0.0,
+            "title": "Margin spread (bps per year)",
             "type": "number"
           },
           "rebalance_band": {
@@ -936,6 +978,17 @@
               }
             ],
             "title": "Impact K"
+          },
+          "margin_spread_bps_per_year": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Spread Bps Per Year"
           },
           "rebalance_band": {
             "anyOf": [
@@ -1720,6 +1773,11 @@
       },
       "OverlayOut": {
         "properties": {
+          "default_params": {
+            "additionalProperties": true,
+            "title": "Default Params",
+            "type": "object"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -1733,6 +1791,36 @@
             "title": "Params Schema",
             "type": "object"
           },
+          "path_dependent": {
+            "description": "The output depends on the overlay's own past decisions (stops, brake).",
+            "title": "Path Dependent",
+            "type": "boolean"
+          },
+          "rationale_md": {
+            "title": "Rationale Md",
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "$ref": "#/components/schemas/Reference"
+            },
+            "title": "References",
+            "type": "array"
+          },
+          "rules_md": {
+            "title": "Rules Md",
+            "type": "string"
+          },
+          "stage": {
+            "description": "sleeve: each sleeve alone; combine: merges sleeves; portfolio: the whole book.",
+            "enum": [
+              "sleeve",
+              "combine",
+              "portfolio"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
           "summary": {
             "title": "Summary",
             "type": "string"
@@ -1741,10 +1829,242 @@
         "required": [
           "id",
           "name",
+          "stage",
           "summary",
-          "params_schema"
+          "rationale_md",
+          "rules_md",
+          "references",
+          "path_dependent",
+          "params_schema",
+          "default_params"
         ],
         "title": "OverlayOut",
+        "type": "object"
+      },
+      "OverlaySpec": {
+        "additionalProperties": false,
+        "description": "One overlay of the run, applied in list order.",
+        "properties": {
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "OverlaySpec",
+        "type": "object"
+      },
+      "PairScreenOut": {
+        "properties": {
+          "beta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hedge ratio of log y on log x.",
+            "title": "Beta"
+          },
+          "half_life": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sessions for a deviation to halve.",
+            "title": "Half Life"
+          },
+          "passed": {
+            "description": "Cointegrated and a tradable half-life on this session.",
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "pvalue": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Engle-Granger p-value (MacKinnon).",
+            "title": "Pvalue"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "sessions": {
+            "description": "Complete sessions in the formation window.",
+            "title": "Sessions",
+            "type": "integer"
+          },
+          "tstat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ADF t-statistic of the residual spread.",
+            "title": "Tstat"
+          },
+          "x": {
+            "title": "X",
+            "type": "string"
+          },
+          "y": {
+            "title": "Y",
+            "type": "string"
+          },
+          "zscore": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest spread deviation in standard deviations.",
+            "title": "Zscore"
+          }
+        },
+        "required": [
+          "y",
+          "x",
+          "passed",
+          "reasons",
+          "pvalue",
+          "tstat",
+          "beta",
+          "half_life",
+          "zscore",
+          "sessions"
+        ],
+        "title": "PairScreenOut",
+        "type": "object"
+      },
+      "PairsScreenOut": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "formation": {
+            "title": "Formation",
+            "type": "integer"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/PairScreenOut"
+            },
+            "title": "Pairs",
+            "type": "array"
+          },
+          "universe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe"
+          }
+        },
+        "required": [
+          "as_of",
+          "formation",
+          "universe",
+          "pairs"
+        ],
+        "title": "PairsScreenOut",
+        "type": "object"
+      },
+      "PairsScreenRequest": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Screen on the sessions ending here (default: latest).",
+            "title": "As Of"
+          },
+          "pairs": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pairs (y, x) to screen instead of a universe's.",
+            "title": "Pairs"
+          },
+          "params": {
+            "additionalProperties": true,
+            "description": "pairs_coint parameters (formation, thresholds...).",
+            "title": "Params",
+            "type": "object"
+          },
+          "universe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Screen this universe's candidate pairs (latest version).",
+            "title": "Universe"
+          }
+        },
+        "title": "PairsScreenRequest",
         "type": "object"
       },
       "PeriodReturnOut": {
@@ -1872,6 +2192,56 @@
           "credit"
         ],
         "title": "PostingOut",
+        "type": "object"
+      },
+      "PresetOut": {
+        "description": "A ready-made run: the Lab fills its form with it.",
+        "properties": {
+          "description_md": {
+            "title": "Description Md",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "overlays": {
+            "items": {
+              "$ref": "#/components/schemas/OverlaySpec"
+            },
+            "title": "Overlays",
+            "type": "array"
+          },
+          "sleeves": {
+            "items": {
+              "$ref": "#/components/schemas/SleeveSpec"
+            },
+            "title": "Sleeves",
+            "type": "array"
+          },
+          "strategy": {
+            "title": "Strategy",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "summary",
+          "description_md",
+          "strategy",
+          "sleeves",
+          "overlays"
+        ],
+        "title": "PresetOut",
         "type": "object"
       },
       "PriceBasis": {
@@ -2298,6 +2668,11 @@
             "title": "Gross Cap",
             "type": "number"
           },
+          "margin": {
+            "default": "none (no leverage)",
+            "title": "Margin",
+            "type": "string"
+          },
           "price_basis": {
             "$ref": "#/components/schemas/PriceBasis"
           },
@@ -2390,6 +2765,14 @@
             "title": "Initial Capital",
             "type": "number"
           },
+          "overlays": {
+            "items": {
+              "$ref": "#/components/schemas/OverlaySpec"
+            },
+            "maxItems": 12,
+            "title": "Overlays",
+            "type": "array"
+          },
           "params": {
             "additionalProperties": true,
             "title": "Params",
@@ -2403,6 +2786,22 @@
             "default": 0,
             "title": "Seed",
             "type": "integer"
+          },
+          "sleeves": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SleeveSpec"
+                },
+                "maxItems": 6,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sleeves"
           },
           "start": {
             "format": "date",
@@ -2691,7 +3090,7 @@
       },
       "RunRequest": {
         "additionalProperties": false,
-        "description": "A backtest request. Exactly one of ``universe`` and ``symbols``.",
+        "description": "A backtest request. Exactly one of ``universe`` and ``symbols``, or ``sleeves``.\n\nA composite run has ``strategy = \"stack\"`` and its strategies in ``sleeves``;\n``overlays`` apply in list order to any run (sleeve, combine, portfolio stages).",
         "properties": {
           "acknowledged_quality_errors": {
             "items": {
@@ -2732,6 +3131,13 @@
             "title": "Initial Capital",
             "type": "number"
           },
+          "overlays": {
+            "items": {
+              "$ref": "#/components/schemas/OverlaySpec"
+            },
+            "title": "Overlays",
+            "type": "array"
+          },
           "params": {
             "additionalProperties": true,
             "title": "Params",
@@ -2745,6 +3151,20 @@
             "default": 0,
             "title": "Seed",
             "type": "integer"
+          },
+          "sleeves": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SleeveSpec"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sleeves"
           },
           "start": {
             "format": "date",
@@ -2866,6 +3286,13 @@
             ],
             "title": "Max Drawdown"
           },
+          "overlays": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Overlays",
+            "type": "array"
+          },
           "price_basis": {
             "$ref": "#/components/schemas/PriceBasis"
           },
@@ -2887,6 +3314,14 @@
               }
             ],
             "title": "Sharpe"
+          },
+          "sleeves": {
+            "description": "Sleeve strategies of a stack.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sleeves",
+            "type": "array"
           },
           "strategy": {
             "title": "Strategy",
@@ -2950,6 +3385,101 @@
         "title": "RunSummary",
         "type": "object"
       },
+      "SleeveSpec": {
+        "additionalProperties": false,
+        "description": "One strategy of a composite run, on its own universe or symbols.",
+        "properties": {
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "strategy": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Strategy",
+            "type": "string"
+          },
+          "symbols": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbols"
+          },
+          "universe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe"
+          },
+          "universe_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe Version"
+          }
+        },
+        "required": [
+          "strategy"
+        ],
+        "title": "SleeveSpec",
+        "type": "object"
+      },
+      "StackSeries": {
+        "description": "How a composite run built its book, session by session (empty for single runs).\n\nKeys: ``sleeve.<label>.gross`` (gross weight each sleeve contributes after the\nensemble), ``sleeve.<label>.raw_gross`` (before), ``ensemble.<label>.scalar``,\n``vol_target.scale``, ``vol_target.ex_ante``, ``regime.<label>.on`` (share of the\nsleeve's symbols switched on), ``drawdown_brake.*``, ``stack.gross``, ``stack.net``.",
+        "properties": {
+          "series": {
+            "additionalProperties": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "title": "Series",
+            "type": "object"
+          },
+          "sessions": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Sessions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions",
+          "series"
+        ],
+        "title": "StackSeries",
+        "type": "object"
+      },
       "StrategyOut": {
         "properties": {
           "can_short": {
@@ -2971,6 +3501,14 @@
           "default_universe": {
             "title": "Default Universe",
             "type": "string"
+          },
+          "failure_modes": {
+            "description": "Conditions in which the strategy loses.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Failure Modes",
+            "type": "array"
           },
           "family": {
             "enum": [
@@ -2999,6 +3537,14 @@
             "title": "Params Schema",
             "type": "object"
           },
+          "parity": {
+            "description": "Cross-engine parity status.",
+            "items": {
+              "$ref": "#/components/schemas/EngineParity"
+            },
+            "title": "Parity",
+            "type": "array"
+          },
           "rationale_md": {
             "title": "Rationale Md",
             "type": "string"
@@ -3009,6 +3555,11 @@
             },
             "title": "References",
             "type": "array"
+          },
+          "rules_md": {
+            "description": "The exact rules in plain language (markdown).",
+            "title": "Rules Md",
+            "type": "string"
           },
           "summary": {
             "title": "Summary",
@@ -3025,6 +3576,8 @@
           "data_requirements",
           "default_universe",
           "can_short",
+          "rules_md",
+          "failure_modes",
           "params_schema",
           "default_params"
         ],
@@ -4427,7 +4980,7 @@
     },
     "/api/v1/overlays": {
       "get": {
-        "description": "Overlay metadata and parameter schemas.",
+        "description": "Overlays in stage order, with rationale, rules and parameter schemas.",
         "operationId": "listOverlays",
         "responses": {
           "200": {
@@ -4491,6 +5044,72 @@
         ]
       }
     },
+    "/api/v1/presets": {
+      "get": {
+        "description": "Ready-made runs for the Lab, such as the Desk Stack.",
+        "operationId": "listPresets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PresetOut"
+                  },
+                  "title": "Response Listpresets",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "List Presets",
+        "tags": [
+          "strategies"
+        ]
+      }
+    },
     "/api/v1/runs": {
       "get": {
         "description": "Stored runs, most recent first unless ``sort`` says otherwise.",
@@ -4528,6 +5147,24 @@
               ],
               "description": "Research family (strategy:universe).",
               "title": "Family"
+            }
+          },
+          {
+            "description": "Runs of this strategy, alone or as a stack sleeve.",
+            "in": "query",
+            "name": "uses",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Runs of this strategy, alone or as a stack sleeve.",
+              "title": "Uses"
             }
           },
           {
@@ -5307,6 +5944,79 @@
         ]
       }
     },
+    "/api/v1/runs/{run_id}/stack": {
+      "get": {
+        "description": "The composite run's trace: sleeve exposures, ensemble scalars, vol scale, regimes.",
+        "operationId": "getRunStack",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackSeries"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Run Stack",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
     "/api/v1/runs/{run_id}/symbols/{symbol}": {
       "get": {
         "description": "Candles of one symbol over the run, with its trades and the strategy's signal values.\n\nCandles use the run's price basis. ``adjusted`` candles are adjusted as of\nthe run's last session; fills were priced point in time, so a fill price can\nsit off the candle when a dividend came later.",
@@ -5543,6 +6253,78 @@
           }
         },
         "summary": "List All",
+        "tags": [
+          "strategies"
+        ]
+      }
+    },
+    "/api/v1/strategies/pairs_coint/screen": {
+      "post": {
+        "description": "Which candidate pairs pass the cointegration screen on a session, and why.\n\nThe same test the ``pairs_coint`` strategy runs every session: Engle-Granger\np-value, half-life and z-score on the last ``formation`` sessions.",
+        "operationId": "screenPairs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairsScreenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairsScreenOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Screen",
         "tags": [
           "strategies"
         ]

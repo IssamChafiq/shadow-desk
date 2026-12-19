@@ -17,8 +17,8 @@ UTC = dt.UTC
 
 
 def test_migrations_create_the_schema_once(db: Database) -> None:
-    assert current_revision(db) == head_revision() == "0001"
-    assert upgrade(db) == "0001"  # idempotent
+    assert current_revision(db) == head_revision() == "0002"
+    assert upgrade(db) == "0002"  # idempotent
     with db.read() as conn:
         tables = set(inspect(conn).get_table_names())
         mode = conn.exec_driver_sql("PRAGMA journal_mode").scalar()

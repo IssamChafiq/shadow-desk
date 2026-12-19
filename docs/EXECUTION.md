@@ -37,7 +37,7 @@ A held symbol with no bar on a session is marked at its last known close, and th
 
 1. `TargetPortfolio.keep()` means "change nothing": no orders.
 2. Negative weights are set to zero unless the strategy declares `can_short` **and** the run sets `allow_short`.
-3. If gross exposure (the sum of |weights|) exceeds `gross_cap` (default 1.0), every weight is scaled down pro rata.
+3. If gross exposure (the sum of |weights|) exceeds `gross_cap` (default 1.0, at most 2.0), every weight is scaled down pro rata. A cap above 1 is only accepted with a `vol_target` overlay, and that overlay raises the run's cap to its `max_leverage` (section 4a).
 4. A target of exactly zero on a held position is always executed: a full exit is never blocked by the band.
 5. Any other change smaller than the rebalance band (default 2 % of equity) is skipped. This applies to entries as well as adjustments.
 
@@ -47,7 +47,7 @@ Sizing happens at the fill, once the price is known:
 
 Equity is valued at the fill's reference prices (the open, or the close for `same_close`).
 
-If the buys cost more than the cash available after the sells, every buy is scaled down pro rata and the run warns. The band then applies to the scaled trade: a buy that shrinks below 2 % of equity is skipped. Without this rule, drift would trigger a tiny buy paying the minimum commission at almost every session.
+If the buys cost more than the buying power after the sells (the cash, plus the margin loan of section 4a when the cap exceeds 1), every buy is scaled down pro rata and the run warns. The band then applies to the scaled trade: a buy that shrinks below 2 % of equity is skipped. Without this rule, drift would trigger a tiny buy paying the minimum commission at almost every session.
 
 ## 4. Costs
 
@@ -57,8 +57,20 @@ If the buys cost more than the cash available after the sells, every buy is scal
 | Slippage | `half_spread_bps + impact_k x sigma_daily x sqrt(participation)`, applied against the trader | 2 bps, impact off |
 | Borrow | short market value x bps / 252, each session | 50 bps a year |
 | Cash interest | positive cash x rate / 252, each session | 0 (off) |
+| Margin interest | negative cash x (cash rate + margin spread) / 252, each session | spread 100 bps a year |
 
 `sigma_daily` and the average daily volume behind `participation` come from the 20 sessions before the fill, never from the fill session itself. A run with no commission, spread or impact is labelled **frictionless**.
+
+## 4a. Leverage and margin
+
+Leverage is a margin loan with a cost:
+
+- **Buying power** = cash + max(0, `gross_cap` - 1) x equity. With a cap of 1.5 the account may borrow up to half its equity, so long positions can reach 150 % of equity. With a cap of 1 nothing is borrowed: buys are limited to the cash.
+- **Borrowed cash pays interest**: while cash is negative, each session posts `|cash| x (cash_rate_annual + margin_spread_bps_per_year / 10,000) / 252` to the `margin_interest` account. It appears in the run's costs and its ledger.
+- **Who may lever**: a gross cap above 1 needs a `vol_target` overlay, which raises the run's cap to its `max_leverage` (default 2.0). The vol target then decides each day how much of that room to use. The cap is shown in the assumptions ("Leverage: gross cap 2x, margin ...").
+- The benchmark is never levered: it runs with a cap of at most 1.
+
+Simplifications, stated: no maintenance margin or margin calls (the cap bounds the loan instead), and short-sale proceeds count as cash, as before.
 
 ## 5. The ledger
 
@@ -75,6 +87,7 @@ Double entry in integer cents (`core/money.py` rounds half up on the decimal for
 | `borrow_cost` | debit | Borrow fees on shorts |
 | `dividends` | credit | Dividends received (a debit when paid on a short) |
 | `interest` | credit | Interest on cash |
+| `margin_interest` | debit | Interest paid on borrowed cash |
 | `realized_pnl` | credit | Gains on closed positions (losses are debits) |
 | `unrealized_pnl` | credit | Gains on open positions, marked at the close |
 

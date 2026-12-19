@@ -22,6 +22,7 @@ from shadowdesk.core.ledger import (
     CASH,
     DIVIDENDS,
     FEES,
+    MARGIN_INTEREST,
     POSITIONS_MTM,
     REALIZED_PNL,
     SLIPPAGE,
@@ -169,6 +170,25 @@ def test_insufficient_cash_scales_buys_and_applies_the_band() -> None:
     assert [f.symbol for f in result.fills] == ["FAKEA"]
     skipped = [o for o in result.orders if o.status == "skipped"]
     assert skipped[0].intent.symbol == "FAKEB" and "band" in skipped[0].note
+
+
+def test_leverage_borrows_cash_on_margin_and_pays_interest() -> None:
+    panel = flat_panel(TOY_DAYS, {"FAKEA": [10.0] * 6, "FAKEB": [10.0] * 6})
+    levered = run(panel, {D1: {"FAKEA": 0.75, "FAKEB": 0.75}}, gross_cap=1.5)
+    # floor(7,500 / 10.002) = 749 shares each: 2 x (7,491.50 + 3.75 commission) = 14,990.50,
+    # within the buying power of 10,000 cash + 0.5 x 10,000 margin.
+    assert [f.quantity for f in levered.fills] == [749, 749]
+    after = levered.equity[1]
+    assert after.cash_cents == 1_000_000 - 1_499_050 - 20  # margin accrues from the fill day
+    assert after.gross_exposure == pytest.approx(1.5, abs=0.01)
+    # Cash rate 0 + 100 bps spread: 4,990.50 x 1 % / 252 = 0.198 -> 20 cents a session.
+    balances = levered.ledger.balances()
+    assert balances[MARGIN_INTEREST] == 20 * 5  # sessions D2 ... D6
+    assert levered.equity[-1].cash_cents == after.cash_cents - 4 * 20
+
+    capped = run(panel, {D1: {"FAKEA": 0.75, "FAKEB": 0.75}})
+    assert all(f.quantity <= 500 for f in capped.fills)  # scaled to the 1.0 cap
+    assert MARGIN_INTEREST not in capped.ledger.balances()
 
 
 def test_missing_open_skips_the_order_and_missing_close_marks_at_last_price() -> None:

@@ -70,6 +70,57 @@ const UNIVERSES = [
   { name: 'fake_universe', version: 1, versions: [1], kind: 'etf', description: '', symbols: ['FAKEA', 'FAKEB'], pairs: [], selection_date: null, created: '2026-12-18', source: 'builtin', notes: '', survivorship_warning: null },
 ]
 
+const OVERLAYS = [
+  {
+    id: 'regime_gate',
+    name: 'Regime gate',
+    stage: 'sleeve',
+    summary: 'Trend sleeves in trends, mean reversion in ranges.',
+    rationale_md: 'r',
+    rules_md: 'r',
+    references: [],
+    path_dependent: false,
+    params_schema: { properties: { adx_window: { default: 14, minimum: 2, maximum: 100, title: 'ADX window', type: 'integer' } }, type: 'object' },
+    default_params: { adx_window: 14 },
+  },
+  {
+    id: 'vol_target',
+    name: 'Volatility target',
+    stage: 'portfolio',
+    summary: 'Scale the book to a target volatility.',
+    rationale_md: 'r',
+    rules_md: 'r',
+    references: [],
+    path_dependent: false,
+    params_schema: {
+      properties: {
+        target_vol: { default: 0.1, exclusiveMinimum: 0, maximum: 1, title: 'Target vol', type: 'number' },
+        max_leverage: { default: 2, minimum: 1, maximum: 2, title: 'Max leverage', type: 'number' },
+      },
+      type: 'object',
+    },
+    default_params: { target_vol: 0.1, max_leverage: 2 },
+  },
+]
+
+const PRESETS = [
+  {
+    id: 'desk_stack',
+    name: 'Desk Stack',
+    summary: 'Sleeves, regime-gated, vol-targeted.',
+    description_md: 'd',
+    strategy: 'stack',
+    sleeves: [
+      { strategy: 'sma_cross', params: {}, universe: 'fake_universe', universe_version: null, symbols: null },
+      { strategy: 'buy_and_hold', params: {}, universe: null, universe_version: null, symbols: ['FAKEA'] },
+    ],
+    overlays: [
+      { id: 'regime_gate', params: {} },
+      { id: 'vol_target', params: { target_vol: 0.1 } },
+    ],
+  },
+]
+
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
 type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
@@ -84,7 +135,8 @@ beforeEach(() => {
     const method = init?.method ?? 'GET'
     if (url.startsWith('/api/v1/health')) return json({ status: 'ok', app_version: '0', python_version: '3.12', git_commit: null, paper_only: true, latest_session: '2026-12-17', worker_online: true, queued_jobs: 0, running_jobs: 0 })
     if (url === '/api/v1/strategies') return json(STRATEGIES)
-    if (url === '/api/v1/overlays') return json([])
+    if (url === '/api/v1/overlays') return json(OVERLAYS)
+    if (url === '/api/v1/presets') return json(PRESETS)
     if (url === '/api/v1/runs/defaults') return json(DEFAULTS)
     if (url === '/api/v1/universes') return json(UNIVERSES)
     if (url.startsWith('/api/v1/data/symbols')) return json({ universe: { name: 'fake_universe', version: 1 }, latest_session: '2026-12-17', items: [] })
@@ -129,7 +181,7 @@ describe('Lab page', () => {
     expect(await screen.findByText('trial #4')).toBeInTheDocument()
     expect(screen.getByText(/sma_cross:fake_universe/)).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /Backtrader/ })).toBeDisabled()
-    expect(screen.getByText(/Not available yet/)).toBeInTheDocument()
+    expect(screen.getByText(/No overlay: the strategy/)).toBeInTheDocument()
   })
 
   it('validates against the schema bounds before submitting', async () => {
@@ -197,5 +249,56 @@ describe('Lab page', () => {
     await user.click(await screen.findByRole('option', { name: 'Buy and hold' }))
     expect(await screen.findByText('This strategy has no parameters.')).toBeInTheDocument()
     expect(within(screen.getByRole('main')).queryByLabelText('Fast')).not.toBeInTheDocument()
+  })
+
+  it('loads the Desk Stack preset and submits a stack', async () => {
+    const user = userEvent.setup()
+    renderLab()
+    await screen.findByLabelText('Fast')
+    await user.click(await screen.findByRole('button', { name: /Desk Stack/ }))
+    expect(screen.getByRole('radio', { name: 'Stack' })).toBeChecked()
+    expect(await screen.findByText(/stack:buy_and_hold\+sma_cross/)).toBeInTheDocument()
+    expect(screen.getByText(/may lift gross exposure to 2x/)).toBeInTheDocument()
+    const stackList = screen.getByRole('list', { name: 'Overlay stack' })
+    expect(within(stackList).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      expect.stringContaining('Regime gate'),
+      expect.stringContaining('Volatility target'),
+    ])
+    await user.click(screen.getByRole('button', { name: /Run backtest/ }))
+    await screen.findByLabelText(/Job Backtest/)
+    const body = posted()
+    expect(body).toMatchObject({
+      strategy: 'stack',
+      params: {},
+      universe: null,
+      symbols: null,
+      sleeves: [
+        { strategy: 'sma_cross', params: { fast: 50, slow: 200 }, universe: 'fake_universe', symbols: null },
+        { strategy: 'buy_and_hold', params: {}, universe: null, symbols: ['FAKEA'] },
+      ],
+      overlays: [
+        { id: 'regime_gate', params: { adx_window: 14 } },
+        { id: 'vol_target', params: { target_vol: 0.1, max_leverage: 2 } },
+      ],
+    })
+  })
+
+  it('reorders overlays with buttons and flags a bad stage order', async () => {
+    const user = userEvent.setup()
+    renderLab()
+    await screen.findByLabelText('Fast')
+    await user.click(screen.getByLabelText('Add an overlay'))
+    await user.click(await screen.findByRole('option', { name: /Volatility target/ }))
+    await user.click(screen.getByLabelText('Add an overlay'))
+    await user.click(await screen.findByRole('option', { name: /Regime gate/ }))
+    // Inserted by stage: the each-sleeve gate goes before the portfolio vol target.
+    const list = () => within(screen.getByRole('list', { name: 'Overlay stack' })).getAllByRole('listitem')
+    expect(list()[0]).toHaveTextContent('Regime gate')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Move Regime gate down' }))
+    expect(list()[0]).toHaveTextContent('Volatility target')
+    expect(screen.getByRole('alert')).toHaveTextContent(/stage order/)
+    await user.click(screen.getByRole('button', { name: 'Remove Volatility target' }))
+    expect(list()).toHaveLength(1)
   })
 })

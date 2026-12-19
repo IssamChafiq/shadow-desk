@@ -45,6 +45,7 @@ class RunAssumptions(BaseModel):
     fractional_shares: bool
     shorting: str
     gross_cap: float
+    margin: str = "none (no leverage)"
     risk_free: str
     trial_count: int = Field(description="Runs in this research family, this one included.")
     research_family: str
@@ -58,6 +59,8 @@ class CostTotals(BaseModel):
     borrow: float
     dividends: float
     interest: float
+    margin_interest: float = 0.0
+    """Interest paid on borrowed cash when leveraged (0 for older runs)."""
 
 
 class BenchmarkResult(BaseModel):

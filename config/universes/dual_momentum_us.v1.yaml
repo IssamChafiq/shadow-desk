@@ -1,0 +1,10 @@
+# The four markets of Antonacci's dual momentum.
+name: dual_momentum_us
+version: 1
+created: 2026-12-19
+kind: etf
+description: US equity (SPY), international equity (EFA), intermediate Treasuries (IEF) and short Treasuries (SHY) as the T-bill hurdle.
+symbols: [SPY, EFA, IEF, SHY]
+pairs: []
+selection_date: null
+notes: SHY (1-3 year Treasuries) stands in for T-bills, the closest proxy in free daily data.

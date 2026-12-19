@@ -16,10 +16,13 @@ export interface RunSummary {
   frictionless: boolean;
   last_session: string;
   max_drawdown: number | null;
+  overlays?: string[];
   price_basis: PriceBasis;
   research_family: string;
   run_id: string;
   sharpe: number | null;
+  /** Sleeve strategies of a stack. */
+  sleeves?: string[];
   strategy: string;
   symbols: number;
   total_return: number | null;

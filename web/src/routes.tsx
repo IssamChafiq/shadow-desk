@@ -7,7 +7,6 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
 import { PaperAccountsPage } from '@/pages/PaperAccountsPage'
 import { RouteErrorPage } from '@/pages/RouteErrorPage'
 import { SettingsPage } from '@/pages/SettingsPage'
-import { StrategiesPage } from '@/pages/StrategiesPage'
 import { SweepsPage } from '@/pages/SweepsPage'
 import { TodayPage } from '@/pages/TodayPage'
 
@@ -25,7 +24,8 @@ export const routes: RouteObject[] = [
       { path: 'runs/:runId', lazy: async () => ({ Component: (await import('@/pages/RunDetailPage')).RunDetailPage }) },
       { path: 'compare', lazy: async () => ({ Component: (await import('@/pages/ComparePage')).ComparePage }) },
       { path: 'sweeps', Component: SweepsPage },
-      { path: 'strategies', Component: StrategiesPage },
+      { path: 'strategies', lazy: async () => ({ Component: (await import('@/pages/StrategiesPage')).StrategiesPage }) },
+      { path: 'strategies/:strategyId', lazy: async () => ({ Component: (await import('@/pages/StrategyDetailPage')).StrategyDetailPage }) },
       { path: 'data', Component: DataPage },
       { path: 'settings', Component: SettingsPage },
       { path: '*', Component: NotFoundPage },

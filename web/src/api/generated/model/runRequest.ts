@@ -5,11 +5,16 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ExecutionOverrides } from './executionOverrides';
+import type { OverlaySpec } from './overlaySpec';
 import type { PriceBasis } from './priceBasis';
 import type { RunRequestParams } from './runRequestParams';
+import type { SleeveSpec } from './sleeveSpec';
 
 /**
- * A backtest request. Exactly one of ``universe`` and ``symbols``.
+ * A backtest request. Exactly one of ``universe`` and ``symbols``, or ``sleeves``.
+ *
+ * A composite run has ``strategy = "stack"`` and its strategies in ``sleeves``;
+ * ``overlays`` apply in list order to any run (sleeve, combine, portfolio stages).
  */
 export interface RunRequest {
   acknowledged_quality_errors?: string[];
@@ -17,9 +22,11 @@ export interface RunRequest {
   end: string;
   execution?: ExecutionOverrides | null;
   initial_capital?: number;
+  overlays?: OverlaySpec[];
   params?: RunRequestParams;
   price_basis?: PriceBasis;
   seed?: number;
+  sleeves?: SleeveSpec[] | null;
   start: string;
   strategy: string;
   symbols?: string[] | null;

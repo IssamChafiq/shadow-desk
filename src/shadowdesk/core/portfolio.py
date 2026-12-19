@@ -25,6 +25,7 @@ from shadowdesk.core.ledger import (
     DIVIDENDS,
     FEES,
     INTEREST,
+    MARGIN_INTEREST,
     POSITIONS_MTM,
     REALIZED_PNL,
     SLIPPAGE,
@@ -261,6 +262,20 @@ class Portfolio:
         if amount:
             self.ledger.post(session, "Interest on cash", [(CASH, amount), (INTEREST, -amount)])
             self.cash += amount
+        return amount
+
+    def accrue_margin(self, session: dt.date, daily_rate: float) -> int:
+        """One session of interest on borrowed cash (negative cash), when leveraged."""
+        if daily_rate <= 0 or self.cash >= 0:
+            return 0
+        amount = to_cents(-self.cash / 100 * daily_rate)
+        if amount:
+            self.ledger.post(
+                session,
+                "Margin interest on borrowed cash",
+                [(MARGIN_INTEREST, amount), (CASH, -amount)],
+            )
+            self.cash -= amount
         return amount
 
     def mark_to_market(self, session: dt.date, prices: Mapping[str, float]) -> dict[str, int]:

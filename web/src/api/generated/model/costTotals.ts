@@ -13,5 +13,6 @@ export interface CostTotals {
   commissions: number;
   dividends: number;
   interest: number;
+  margin_interest?: number;
   slippage: number;
 }

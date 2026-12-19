@@ -5,28 +5,55 @@
  * OpenAPI spec version: 0.1.0
  */
 import {
+  useMutation,
   useQuery
 } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult
 } from '@tanstack/react-query';
 
 import type {
   OverlayOut,
+  PairsScreenOut,
+  PairsScreenRequest,
+  PresetOut,
   ProblemDetail,
   StrategyOut
 } from '../../model';
 
 
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
@@ -87,7 +114,7 @@ export const getListOverlaysUrl = () => {
 }
 
 /**
- * Overlay metadata and parameter schemas.
+ * Overlays in stage order, with rationale, rules and parameter schemas.
  * @summary List Overlays
  */
 export const listOverlays = async ( options?: RequestInit): Promise<listOverlaysResponse> => {
@@ -143,7 +170,7 @@ export type ListOverlaysQueryError = ProblemDetail
 
 
 /**
- * Overlay metadata and parameter schemas.
+ * Overlays in stage order, with rationale, rules and parameter schemas.
  * @summary List Overlays
  */
 export function useListOverlays<TData = Awaited<ReturnType<typeof listOverlays>>, TError = ProblemDetail>(
@@ -157,7 +184,7 @@ export function useListOverlays<TData = Awaited<ReturnType<typeof listOverlays>>
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOverlays>>, TError> }
 /**
- * Overlay metadata and parameter schemas.
+ * Overlays in stage order, with rationale, rules and parameter schemas.
  * @summary List Overlays
  */
 export function useListOverlays<TData = Awaited<ReturnType<typeof listOverlays>>, TError = ProblemDetail>(
@@ -171,7 +198,7 @@ export function useListOverlays<TData = Awaited<ReturnType<typeof listOverlays>>
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOverlays>>, TError> }
 /**
- * Overlay metadata and parameter schemas.
+ * Overlays in stage order, with rationale, rules and parameter schemas.
  * @summary List Overlays
  */
 export function useListOverlays<TData = Awaited<ReturnType<typeof listOverlays>>, TError = ProblemDetail>(
@@ -179,7 +206,7 @@ export function useListOverlays<TData = Awaited<ReturnType<typeof listOverlays>>
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOverlays>>, TError> }
 /**
- * Overlay metadata and parameter schemas.
+ * Overlays in stage order, with rationale, rules and parameter schemas.
  * @summary List Overlays
  */
 export function useListOverlays<TData = Awaited<ReturnType<typeof listOverlays>>, TError = ProblemDetail>(
@@ -190,6 +217,161 @@ export function useListOverlays<TData = Awaited<ReturnType<typeof listOverlays>>
   const queryOptions = getListOverlaysQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOverlays>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type listPresetsResponse200 = {
+  data: PresetOut[]
+  status: 200
+}
+
+export type listPresetsResponse404 = {
+  data: ProblemDetail
+  status: 404
+}
+
+export type listPresetsResponse409 = {
+  data: ProblemDetail
+  status: 409
+}
+
+export type listPresetsResponse422 = {
+  data: ProblemDetail
+  status: 422
+}
+
+export type listPresetsResponse500 = {
+  data: ProblemDetail
+  status: 500
+}
+
+export type listPresetsResponseSuccess = (listPresetsResponse200) & {
+  headers: Headers;
+};
+export type listPresetsResponseError = (listPresetsResponse404 | listPresetsResponse409 | listPresetsResponse422 | listPresetsResponse500) & {
+  headers: Headers;
+};
+
+export type listPresetsResponse = (listPresetsResponseSuccess | listPresetsResponseError)
+
+export const getListPresetsUrl = () => {
+
+
+
+
+  return `/api/v1/presets`
+}
+
+/**
+ * Ready-made runs for the Lab, such as the Desk Stack.
+ * @summary List Presets
+ */
+export const listPresets = async ( options?: RequestInit): Promise<listPresetsResponse> => {
+
+  const res = await fetch(getListPresetsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listPresetsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listPresetsResponse
+}
+
+
+
+
+
+export const getListPresetsQueryKey = () => {
+    const queryKey = [
+    `/api/v1/presets`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listPresets>>, ProblemDetail>;
+    }
+
+
+export const getListPresetsQueryOptions = <TData = Awaited<ReturnType<typeof listPresets>>, TError = ProblemDetail>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPresets>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPresetsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPresets>>> = ({ signal }) => listPresets({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPresets>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPresets>>, TError> }
+}
+
+export type ListPresetsQueryResult = NonNullable<Awaited<ReturnType<typeof listPresets>>>
+export type ListPresetsQueryError = ProblemDetail
+
+
+/**
+ * Ready-made runs for the Lab, such as the Desk Stack.
+ * @summary List Presets
+ */
+export function useListPresets<TData = Awaited<ReturnType<typeof listPresets>>, TError = ProblemDetail>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPresets>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPresets>>,
+          TError,
+          Awaited<ReturnType<typeof listPresets>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPresets>>, TError> }
+/**
+ * Ready-made runs for the Lab, such as the Desk Stack.
+ * @summary List Presets
+ */
+export function useListPresets<TData = Awaited<ReturnType<typeof listPresets>>, TError = ProblemDetail>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPresets>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPresets>>,
+          TError,
+          Awaited<ReturnType<typeof listPresets>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPresets>>, TError> }
+/**
+ * Ready-made runs for the Lab, such as the Desk Stack.
+ * @summary List Presets
+ */
+export function useListPresets<TData = Awaited<ReturnType<typeof listPresets>>, TError = ProblemDetail>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPresets>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPresets>>, TError> }
+/**
+ * Ready-made runs for the Lab, such as the Desk Stack.
+ * @summary List Presets
+ */
+export function useListPresets<TData = Awaited<ReturnType<typeof listPresets>>, TError = ProblemDetail>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPresets>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPresets>>, TError> } {
+
+  const queryOptions = getListPresetsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPresets>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -354,7 +536,129 @@ export function useListStrategies<TData = Awaited<ReturnType<typeof listStrategi
 
 
 
-export type getStrategyResponse200 = {
+export type screenPairsResponse200 = {
+  data: PairsScreenOut
+  status: 200
+}
+
+export type screenPairsResponse404 = {
+  data: ProblemDetail
+  status: 404
+}
+
+export type screenPairsResponse409 = {
+  data: ProblemDetail
+  status: 409
+}
+
+export type screenPairsResponse422 = {
+  data: ProblemDetail
+  status: 422
+}
+
+export type screenPairsResponse500 = {
+  data: ProblemDetail
+  status: 500
+}
+
+export type screenPairsResponseSuccess = (screenPairsResponse200) & {
+  headers: Headers;
+};
+export type screenPairsResponseError = (screenPairsResponse404 | screenPairsResponse409 | screenPairsResponse422 | screenPairsResponse500) & {
+  headers: Headers;
+};
+
+export type screenPairsResponse = (screenPairsResponseSuccess | screenPairsResponseError)
+
+export const getScreenPairsUrl = () => {
+
+
+
+
+  return `/api/v1/strategies/pairs_coint/screen`
+}
+
+/**
+ * Which candidate pairs pass the cointegration screen on a session, and why.
+ *
+ * The same test the ``pairs_coint`` strategy runs every session: Engle-Granger
+ * p-value, half-life and z-score on the last ``formation`` sessions.
+ * @summary Screen
+ */
+export const screenPairs = async (pairsScreenRequest: PairsScreenRequest, options?: RequestInit): Promise<screenPairsResponse> => {
+
+  const res = await fetch(getScreenPairsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(pairsScreenRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: screenPairsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as screenPairsResponse
+}
+
+
+
+
+
+export const getScreenPairsMutationKey = () => ['screenPairs'] as const;
+
+export const getScreenPairsMutationOptions = <TError = ProblemDetail,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof screenPairs>>, TError,ScreenPairsMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof screenPairs>>, TError,ScreenPairsMutationVariables, TContext> => {
+
+const mutationKey = getScreenPairsMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof screenPairs>>, ScreenPairsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  screenPairs(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ScreenPairsMutationResult = NonNullable<Awaited<ReturnType<typeof screenPairs>>>
+    export type ScreenPairsMutationBody = PairsScreenRequest
+    export type ScreenPairsMutationError = ProblemDetail
+    export type ScreenPairsMutationVariables = {data: PairsScreenRequest}
+
+    /**
+ * Which candidate pairs pass the cointegration screen on a session, and why.
+ *
+ * The same test the ``pairs_coint`` strategy runs every session: Engle-Granger
+ * p-value, half-life and z-score on the last ``formation`` sessions.
+ * @summary Screen
+ */
+export const useScreenPairs = <TError = ProblemDetail,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof screenPairs>>, TError,ScreenPairsMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof screenPairs>>,
+        TError,
+        ScreenPairsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getScreenPairsMutationOptions(options), queryClient);
+    }
+    export type getStrategyResponse200 = {
   data: StrategyOut
   status: 200
 }

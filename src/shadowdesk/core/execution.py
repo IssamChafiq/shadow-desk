@@ -101,12 +101,22 @@ class ExecutionConfig(BaseModel):
     gross_cap: float = Field(
         default=1.0,
         gt=0,
-        le=1.0,
+        le=2.0,
         title="Gross exposure cap",
-        description="Maximum sum of |weights|; larger targets are scaled down.",
+        description="Maximum sum of |weights|; larger targets are scaled down. Above 1 "
+        "(leverage, up to 2) only with a vol_target overlay.",
     )
-    """Maximum gross exposure (sum of |weights|). Leverage up to 2.0 arrives with the
-    vol-target overlay; until then targets above the cap are scaled down."""
+    """Maximum gross exposure (sum of |weights|). Above 1.0 the account borrows cash on
+    margin (up to 2.0, only when a vol-target overlay asks for it)."""
+    margin_spread_bps_per_year: float = Field(
+        default=100.0,
+        ge=0,
+        le=2_000,
+        title="Margin spread (bps per year)",
+        description="Borrowed cash pays the cash rate plus this spread (100 = 1 %).",
+    )
+    """Leverage is not free: negative cash is a loan from the broker. It is charged
+    ``cash_rate_annual`` plus this spread, accrued daily."""
 
     @classmethod
     def from_costs(cls, costs: CostDefaults, **overrides: object) -> ExecutionConfig:
@@ -164,3 +174,19 @@ class ExecutionConfig(BaseModel):
 
     def daily_cash_rate(self) -> float:
         return self.cash_rate_annual / TRADING_DAYS_PER_YEAR
+
+    def daily_margin_rate(self) -> float:
+        """Interest per session on borrowed cash: the cash rate plus the margin spread."""
+        return (
+            self.cash_rate_annual + self.margin_spread_bps_per_year / 1e4
+        ) / TRADING_DAYS_PER_YEAR
+
+    def buying_power_cents(self, cash_cents: int, equity_cents: int) -> int:
+        """Cash available for buys: the cash, plus a margin loan when the cap exceeds 1.
+
+        With a gross cap of 1.5 the account may borrow up to half its equity, so its
+        long positions can reach 150 % of equity. With a cap of 1 or less nothing is
+        borrowed and buys are limited to the cash.
+        """
+        loan = max(0.0, self.gross_cap - 1.0) * max(equity_cents, 0)
+        return cash_cents + int(loan)

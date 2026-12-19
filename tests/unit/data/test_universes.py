@@ -26,7 +26,12 @@ def registry(tmp_path: Path) -> UniverseRegistry:
 
 def test_builtin_universes_match_the_spec(registry: UniverseRegistry) -> None:
     by_name = {u.name: u for u in registry.latest()}
-    assert set(by_name) == {"core_etf_us", "sectors_us", "pairs_candidates", "megacap_us"}
+    assert set(by_name) == {
+        "core_etf_us", "sectors_us", "pairs_candidates", "megacap_us",
+        "dual_momentum_us", "risk_parity_us",
+    }  # fmt: skip
+    assert by_name["dual_momentum_us"].symbols == ["SPY", "EFA", "IEF", "SHY"]
+    assert by_name["risk_parity_us"].symbols == ["SPY", "EFA", "TLT", "IEF", "GLD", "DBC"]
     assert by_name["core_etf_us"].symbols == [
         "SPY", "QQQ", "IWM", "EFA", "EEM", "TLT", "IEF", "SHY",
         "LQD", "HYG", "GLD", "SLV", "DBC", "VNQ", "USO",

@@ -44,6 +44,7 @@ from shadowdesk.engines.base import (
     PositionRecord,
     RunResult,
     RunStoppedError,
+    StackPoint,
     TargetRecord,
 )
 from shadowdesk.strategies.sdk import StrategyState
@@ -120,6 +121,7 @@ class _Run:
         self.positions: list[PositionRecord] = []
         self.actions: list[ActionRecord] = []
         self.equity: list[EquityPoint] = []
+        self.stack: list[StackPoint] = []
         self.stale: set[str] = set()
 
     # ------------------------------------------------------------------ loop
@@ -143,10 +145,13 @@ class _Run:
             prices = self._held_prices()
             self.portfolio.accrue_borrow(day, prices, self.cfg.daily_borrow_rate())
             self.portfolio.accrue_interest(day, self.cfg.daily_cash_rate())
+            self.portfolio.accrue_margin(day, self.cfg.daily_margin_rate())
             values = self.portfolio.mark_to_market(day, prices)
             equity = self.portfolio.reconcile(values)
 
             target = req.strategy.on_session_close(self.panel.view(i), state, req.params)
+            if target.trace:
+                self.stack.append(StackPoint(day, target.trace))
             intents = self._plan(target, equity, values, i)
             if intents and self.cfg.fill_timing is FillTiming.SAME_CLOSE:
                 self._execute(intents, i, self.close[i], "close")
@@ -174,6 +179,7 @@ class _Run:
             actions=self.actions,
             ledger=self.ledger,
             warnings=self.warnings.render(),
+            stack=self.stack,
         )
 
     # ------------------------------------------------------------- prices
@@ -338,14 +344,17 @@ class _Run:
         return to_cents(notional) + self.cfg.commission_cents(notional)
 
     def _fit_buys_to_cash(self, buys: list[_Planned], day: dt.date, equity: int) -> None:
-        """Insufficient cash scales every buy down pro rata, with a warning.
+        """Insufficient buying power scales every buy down pro rata, with a warning.
+
+        Buying power is the cash, plus a margin loan of up to ``gross_cap - 1`` times
+        equity when the run allows leverage (:meth:`ExecutionConfig.buying_power_cents`).
 
         The rebalance band then applies to the scaled trade: a buy that shrinks
         to less than the band is skipped, like any other trade that small.
         Otherwise drift would trigger a tiny, commission-paying buy every session.
         Buying back a short to a target of zero is an exit and is never skipped.
         """
-        cash = self.portfolio.cash
+        cash = self.cfg.buying_power_cents(self.portfolio.cash, equity)
         need = sum(self._cost(p) for p in buys)
         if not buys or need <= cash:
             return

@@ -58,6 +58,14 @@ class BuyAndHold:
         ],
         data_requirements=["daily_ohlcv"],
         default_universe="core_etf_us",
+        rules_md=(
+            "At the first decision, invest equally in every symbol that has a price that "
+            "day. Never trade again. Symbols without a price on that day are never bought."
+        ),
+        failure_modes=[
+            "Takes the full drawdown of every bear market.",
+            "Positions drift: winners grow into concentrated weights.",
+        ],
     )
     Params: ClassVar[type[BaseModel]] = BuyAndHoldParams
 

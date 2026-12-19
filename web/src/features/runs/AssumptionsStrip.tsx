@@ -24,6 +24,7 @@ export function AssumptionsStrip({ assumptions: a, firstSession, lastSession }: 
     ['Fills', a.fill_timing_label],
     ['Commission', a.commission],
     ['Slippage', a.slippage],
+    ...((a.gross_cap ?? 1) > 1 ? ([['Leverage', `gross cap ${a.gross_cap}x, margin ${a.margin}`]] as [string, string][]) : []),
     ['Period', `${formatSession(firstSession)} → ${formatSession(lastSession)}`],
     ['Trial', `#${a.trial_count} in ${a.research_family}`],
   ]

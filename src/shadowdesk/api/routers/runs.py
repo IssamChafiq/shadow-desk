@@ -36,6 +36,7 @@ from shadowdesk.api.schemas.runs import (
     RunPage,
     RunRequest,
     RunSummary,
+    StackSeries,
     SymbolChart,
     TradeMarker,
     TradeOut,
@@ -105,9 +106,14 @@ def create_run(request: RunRequest, service: RunServiceDep, jobs: JobQueueDep) -
         if resolved.universe
         else f"{len(prepared.symbols)} symbol(s)"
     )
+    what = resolved.strategy
+    if resolved.sleeves:
+        what = "stack of " + " + ".join(s.strategy for s in resolved.sleeves)
+    if resolved.overlays:
+        what += " with " + ", ".join(o.id for o in resolved.overlays)
     job = jobs.submit(
         BACKTEST,
-        f"Backtest {resolved.strategy} on {target}",
+        f"Backtest {what} on {target}"[:200],
         {"config": resolved.model_dump(mode="json")},
         LANES[BACKTEST],
     )
@@ -119,6 +125,9 @@ def list_runs(
     service: RunServiceDep,
     strategy: str | None = None,
     family: Annotated[str | None, Query(description="Research family (strategy:universe).")] = None,
+    uses: Annotated[
+        str | None, Query(description="Runs of this strategy, alone or as a stack sleeve.")
+    ] = None,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     sort: Annotated[
@@ -128,11 +137,16 @@ def list_runs(
     """Stored runs, most recent first unless ``sort`` says otherwise."""
     store = service.store
     return RunPage(
-        total=store.count(strategy=strategy, family=family),
+        total=store.count(strategy=strategy, family=family, uses=uses),
         items=[
             RunSummary.of(r)
             for r in store.list(
-                strategy=strategy, family=family, limit=limit, offset=offset, sort=sort
+                strategy=strategy,
+                family=family,
+                uses=uses,
+                limit=limit,
+                offset=offset,
+                sort=sort,
             )
         ],
     )
@@ -248,6 +262,20 @@ def get_run_equity(run_id: str, service: RunServiceDep) -> EquitySeries:
         gross_exposure=t["gross_exposure"].to_list(),
         net_exposure=t["net_exposure"].to_list(),
         benchmark_equity=t["benchmark_equity"].to_list(),
+    )
+
+
+@router.get("/{run_id}/stack", operation_id="getRunStack")
+def get_run_stack(run_id: str, service: RunServiceDep) -> StackSeries:
+    """The composite run's trace: sleeve exposures, ensemble scalars, vol scale, regimes."""
+    t = _table(service, run_id, "stack")
+    if t.height == 0:
+        return StackSeries(sessions=[], series={})
+    wide = t.pivot(on="key", index="session", values="value").sort("session")
+    keys = sorted(c for c in wide.columns if c != "session")
+    return StackSeries(
+        sessions=wide["session"].to_list(),
+        series={k: [None if v is None or not np.isfinite(v) else v for v in wide[k]] for k in keys},
     )
 
 

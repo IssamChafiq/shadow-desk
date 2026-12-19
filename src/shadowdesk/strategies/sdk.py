@@ -46,6 +46,10 @@ class StrategyMeta(BaseModel):
     default_universe: str
     can_short: bool = False
     """Whether the strategy may emit negative weights (the run must also allow shorting)."""
+    rules_md: str = ""
+    """The exact rules in plain language (entry, exit, sizing, rebalance), shown in the UI."""
+    failure_modes: list[str] = Field(default_factory=list)
+    """Market conditions in which the strategy is known to lose, one sentence each."""
 
 
 @dataclass
@@ -101,13 +105,21 @@ def register_strategy[S: type[Strategy]](cls: S) -> S:
     words = len(cls.meta.rationale_md.split())
     if not 100 <= words <= 250:
         raise ValueError(f"{strategy_id}: rationale has {words} words, expected 100-250")
+    if not cls.meta.rules_md.strip() or not cls.meta.failure_modes:
+        raise ValueError(f"{strategy_id}: rules and failure modes are required")
     _REGISTRY[strategy_id] = cls
     return cls
 
 
 def _load_builtin() -> None:
     # Importing the packages runs their @register_strategy decorators.
-    from shadowdesk.strategies import allocation, trend  # noqa: F401
+    from shadowdesk.strategies import (  # noqa: F401
+        allocation,
+        mean_reversion,
+        momentum,
+        stat_arb,
+        trend,
+    )
 
 
 def get_strategy(strategy_id: str) -> Strategy:
@@ -141,6 +153,38 @@ def params_as[P: BaseModel](params: BaseModel, kind: type[P]) -> P:
     if not isinstance(params, kind):
         raise TypeError(f"expected {kind.__name__}, got {type(params).__name__}")
     return params
+
+
+def required_symbols(strategy: Strategy, params: BaseModel) -> list[str]:
+    """Symbols the run must contain for these parameters (for example dual momentum's roles).
+
+    Strategies declare them with an optional ``required_symbols(params)`` method; the
+    run service checks them at submission so a bad config fails with a field error.
+    """
+    hook = getattr(strategy, "required_symbols", None)
+    return list(hook(params)) if hook is not None else []
+
+
+def requires_short(strategy: Strategy, params: BaseModel) -> bool:
+    """Whether these parameters need short positions (optional ``requires_short`` method)."""
+    hook = getattr(strategy, "requires_short", None)
+    return bool(hook(params)) if hook is not None else False
+
+
+def bind_universe(strategy: Strategy, params: BaseModel, pairs: list[tuple[str, str]]) -> BaseModel:
+    """Let a strategy take defaults from its universe (optional ``bind_universe_pairs``).
+
+    Pairs trading uses the universe's candidate pairs when none are given; the
+    resolved list is then frozen into the run config, so the run is reproducible.
+    """
+    hook = getattr(strategy, "bind_universe_pairs", None)
+    return hook(params, pairs) if hook is not None else params
+
+
+def setup_problem(strategy: Strategy, params: BaseModel) -> str | None:
+    """A reason these resolved parameters cannot run (optional ``setup_problem`` method)."""
+    hook = getattr(strategy, "setup_problem", None)
+    return hook(params) if hook is not None else None
 
 
 StrategyFactory = Callable[[], Strategy]

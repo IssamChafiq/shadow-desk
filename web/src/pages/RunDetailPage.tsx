@@ -16,6 +16,7 @@ import { LedgerTab } from '@/features/runs/detail/LedgerTab'
 import { OverviewTab } from '@/features/runs/detail/OverviewTab'
 import { PositionsTab } from '@/features/runs/detail/PositionsTab'
 import { PriceTab } from '@/features/runs/detail/PriceTab'
+import { StackTab } from '@/features/runs/detail/StackTab'
 import { TradesTab } from '@/features/runs/detail/TradesTab'
 import { formatDateTime, formatMoney } from '@/lib/format'
 
@@ -56,11 +57,12 @@ export function RunDetailPage() {
 }
 
 function RunDetailView({ run }: { run: RunDetail }) {
+  const composite = Boolean(run.config.sleeves?.length) || Boolean(run.config.overlays?.length)
   const target = run.universe ? `${run.universe.name} v${run.universe.version}` : run.symbols.join(', ')
   return (
     <div className="grid gap-4">
       <PageHeader
-        title={`${run.config.strategy} on ${target}`}
+        title={run.config.sleeves?.length ? `stack of ${run.config.sleeves.map((s) => s.strategy).join(' + ')}` : `${run.config.strategy} on ${target}`}
         description={`Run ${run.run_id} · ${formatDateTime(run.created_at)} · ${formatMoney(run.initial_capital)} → ${formatMoney(run.final_equity)}`}
         actions={
           <Button variant="outline" size="sm" asChild>
@@ -112,8 +114,14 @@ function RunDetailView({ run }: { run: RunDetail }) {
           <TabsTrigger value="trades">Trades</TabsTrigger>
           <TabsTrigger value="positions">Positions</TabsTrigger>
           <TabsTrigger value="ledger">Ledger</TabsTrigger>
+          {composite && <TabsTrigger value="stack">Stack</TabsTrigger>}
           <TabsTrigger value="config">Config</TabsTrigger>
         </TabsList>
+        {composite && (
+          <TabsContent value="stack" className="mt-4">
+            <StackTab run={run} />
+          </TabsContent>
+        )}
         <TabsContent value="overview" className="mt-4">
           <OverviewTab run={run} />
         </TabsContent>

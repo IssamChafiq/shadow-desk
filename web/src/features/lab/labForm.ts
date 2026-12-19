@@ -7,13 +7,36 @@
  */
 import { z } from 'zod'
 
-import type { RunConfig, RunRequest } from '@/api/generated/model'
+import type { OverlaySpec, PresetOut, RunConfig, RunRequest, SleeveSpec } from '@/api/generated/model'
 import { parseSymbols } from '@/lib/format'
 import { type FieldSpec, zodFor } from '@/lib/schemaForm/schema'
 
 export type PriceBasis = 'adjusted' | 'raw_with_actions'
 
+/** ``strategy`` of a composite run: its strategies are in ``sleeves``. */
+export const STACK = 'stack'
+
+/** One strategy of a composite run, on its own universe or symbol list. */
+export interface SleeveValues {
+  strategy: string
+  params: Record<string, unknown>
+  target: 'universe' | 'symbols'
+  universe: string
+  universe_version: number | null
+  symbols: string
+}
+
+/** One overlay, applied in list order. */
+export interface OverlayValues {
+  id: string
+  params: Record<string, unknown>
+}
+
 export interface LabValues {
+  /** A single strategy, or a stack of sleeves combined by overlays. */
+  mode: 'single' | 'stack'
+  sleeves: SleeveValues[]
+  overlays: OverlayValues[]
   strategy: string
   params: Record<string, unknown>
   target: 'universe' | 'symbols'
@@ -41,6 +64,18 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 export function labSchema(paramSpecs: FieldSpec[], executionSpecs: FieldSpec[]) {
   return z
     .object({
+      mode: z.enum(['single', 'stack']),
+      sleeves: z.array(
+        z.object({
+          strategy: z.string().min(1, { error: 'Pick a strategy' }),
+          params: z.record(z.string(), z.unknown()),
+          target: z.enum(['universe', 'symbols']),
+          universe: z.string(),
+          universe_version: z.number().int().nullable(),
+          symbols: z.string(),
+        }),
+      ),
+      overlays: z.array(z.object({ id: z.string().min(1), params: z.record(z.string(), z.unknown()) })),
       strategy: z.string().min(1, { error: 'Pick a strategy' }),
       params: zodFor(paramSpecs),
       target: z.enum(['universe', 'symbols']),
@@ -60,6 +95,16 @@ export function labSchema(paramSpecs: FieldSpec[], executionSpecs: FieldSpec[]) 
       if (ISO_DATE.test(v.start) && ISO_DATE.test(v.end) && v.end <= v.start) {
         ctx.addIssue({ code: 'custom', path: ['end'], message: 'End must be after start' })
       }
+      if (v.mode === 'stack') {
+        if (v.sleeves.length === 0) ctx.addIssue({ code: 'custom', path: ['sleeves'], message: 'Add at least one sleeve' })
+        v.sleeves.forEach((s, i) => {
+          if (s.target === 'universe' && !s.universe) ctx.addIssue({ code: 'custom', path: ['sleeves', i, 'universe'], message: 'Pick a universe' })
+          if (s.target === 'symbols' && parseSymbols(s.symbols).length === 0) {
+            ctx.addIssue({ code: 'custom', path: ['sleeves', i, 'symbols'], message: 'Enter at least one symbol' })
+          }
+        })
+        return
+      }
       if (v.target === 'universe' && !v.universe) ctx.addIssue({ code: 'custom', path: ['universe'], message: 'Pick a universe' })
       if (v.target === 'symbols' && parseSymbols(v.symbols).length === 0) {
         ctx.addIssue({ code: 'custom', path: ['symbols'], message: 'Enter at least one symbol' })
@@ -67,14 +112,45 @@ export function labSchema(paramSpecs: FieldSpec[], executionSpecs: FieldSpec[]) 
     })
 }
 
+function toSleeveSpec(s: SleeveValues): SleeveSpec {
+  return {
+    strategy: s.strategy,
+    params: s.params,
+    universe: s.target === 'universe' ? s.universe : null,
+    universe_version: s.target === 'universe' ? s.universe_version : null,
+    symbols: s.target === 'symbols' ? parseSymbols(s.symbols) : null,
+  }
+}
+
+function fromSleeveSpec(s: SleeveSpec): SleeveValues {
+  return {
+    strategy: s.strategy,
+    params: { ...(s.params ?? {}) },
+    target: s.universe ? 'universe' : 'symbols',
+    universe: s.universe ?? '',
+    universe_version: s.universe_version ?? null,
+    symbols: (s.symbols ?? []).join(', '),
+  }
+}
+
+/** A position_caps asset-class map is filled by the API from config; never send a stale copy back. */
+function fromOverlaySpec(o: OverlaySpec): OverlayValues {
+  const params = { ...(o.params ?? {}) }
+  if (o.id === 'position_caps') delete params.asset_classes
+  return { id: o.id, params }
+}
+
 /** The API request for these values (only the chosen universe or symbol list is sent). */
 export function toRunRequest(v: LabValues): RunRequest {
+  const stack = v.mode === 'stack'
   return {
-    strategy: v.strategy,
-    params: v.params,
-    universe: v.target === 'universe' ? v.universe : null,
-    universe_version: v.target === 'universe' ? v.universe_version : null,
-    symbols: v.target === 'symbols' ? parseSymbols(v.symbols) : null,
+    strategy: stack ? STACK : v.strategy,
+    params: stack ? {} : v.params,
+    universe: !stack && v.target === 'universe' ? v.universe : null,
+    universe_version: !stack && v.target === 'universe' ? v.universe_version : null,
+    symbols: !stack && v.target === 'symbols' ? parseSymbols(v.symbols) : null,
+    sleeves: stack ? v.sleeves.map(toSleeveSpec) : null,
+    overlays: v.overlays.map((o) => ({ id: o.id, params: o.params })),
     start: v.start,
     end: v.end,
     initial_capital: v.initial_capital,
@@ -88,9 +164,14 @@ export function toRunRequest(v: LabValues): RunRequest {
 
 /** Form values that reproduce a stored run's config (Clone to Lab). */
 export function fromRunConfig(config: RunConfig): LabValues {
+  const stack = config.strategy === STACK
+  const sleeves = (config.sleeves ?? []).map(fromSleeveSpec)
   return {
-    strategy: config.strategy,
-    params: { ...config.params },
+    mode: stack ? 'stack' : 'single',
+    sleeves,
+    overlays: (config.overlays ?? []).map(fromOverlaySpec),
+    strategy: stack ? (sleeves[0]?.strategy ?? 'sma_cross') : config.strategy,
+    params: stack ? { ...(sleeves[0]?.params ?? {}) } : { ...config.params },
     target: config.universe ? 'universe' : 'symbols',
     universe: config.universe ?? '',
     universe_version: config.universe_version ?? null,
@@ -131,6 +212,24 @@ export function presetRange(preset: Preset, latest: string, earliest: string | n
   }
 }
 
+/** The form filled with a preset's sleeves and overlays (other fields kept). */
+export function applyRunPreset(values: LabValues, preset: PresetOut): LabValues {
+  const stack = preset.strategy === STACK
+  return {
+    ...values,
+    mode: stack ? 'stack' : 'single',
+    sleeves: stack ? preset.sleeves.map(fromSleeveSpec) : values.sleeves,
+    overlays: preset.overlays.map(fromOverlaySpec),
+    strategy: stack ? values.strategy : preset.strategy,
+  }
+}
+
+/** A stack's family is its sorted set of sleeve strategies ("stack:rsi2_mr+ts_momentum"). */
+export function stackFamily(sleeves: Pick<SleeveValues, 'strategy'>[]): string | null {
+  const ids = [...new Set(sleeves.map((s) => s.strategy).filter(Boolean))].sort()
+  return ids.length ? `${STACK}:${ids.join('+')}` : null
+}
+
 /**
  * Research family of the run, exactly as the API computes it:
  * ``strategy:universe``, or ``strategy:custom-<hash>`` for a symbol list.
@@ -151,7 +250,10 @@ export const JOB_KEY = 'shadowdesk.lab.job'
 export function loadDraft(): LabValues | null {
   try {
     const raw = sessionStorage.getItem(DRAFT_KEY)
-    return raw ? (JSON.parse(raw) as LabValues) : null
+    if (!raw) return null
+    // Drafts saved before stacks existed lack these fields.
+    const draft = JSON.parse(raw) as Partial<LabValues>
+    return { mode: 'single', sleeves: [], overlays: [], ...draft } as LabValues
   } catch {
     return null
   }

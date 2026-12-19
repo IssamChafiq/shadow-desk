@@ -55,6 +55,9 @@ class TargetPortfolio:
     teaches nothing.
 
     ``rebalance=False`` means "keep whatever is held, do not trade" (see :meth:`keep`).
+
+    ``trace`` carries numbers about how the target was built (a composite's sleeve
+    exposures, an overlay's scale): the engine stores them as a time series.
     """
 
     as_of: dt.date
@@ -62,6 +65,7 @@ class TargetPortfolio:
     reasons: Mapping[str, str] = field(default_factory=dict)
     diagnostics: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
     rebalance: bool = True
+    trace: Mapping[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         for symbol, weight in self.weights.items():
@@ -72,6 +76,7 @@ class TargetPortfolio:
         object.__setattr__(self, "weights", _frozen(self.weights))
         object.__setattr__(self, "reasons", _frozen(self.reasons))
         object.__setattr__(self, "diagnostics", _frozen(self.diagnostics))
+        object.__setattr__(self, "trace", MappingProxyType(dict(self.trace)))
 
     @classmethod
     def keep(

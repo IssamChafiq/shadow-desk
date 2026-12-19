@@ -1,14 +1,21 @@
 from __future__ import annotations
 
 import datetime as dt
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from shadowdesk.core.config import OverlaySpec, SleeveSpec
 from shadowdesk.core.types import FillTiming
 from shadowdesk.data.schema import PriceBasis
 from shadowdesk.runs.models import RunRecord
 from shadowdesk.strategies.sdk import Family, Reference
+
+
+class EngineParity(BaseModel):
+    engine: str
+    status: Literal["exact", "pending", "within_tolerance", "failing"]
+    note: str
 
 
 class StrategyOut(BaseModel):
@@ -21,10 +28,15 @@ class StrategyOut(BaseModel):
     data_requirements: list[str]
     default_universe: str
     can_short: bool
+    rules_md: str = Field(description="The exact rules in plain language (markdown).")
+    failure_modes: list[str] = Field(description="Conditions in which the strategy loses.")
     params_schema: dict[str, Any] = Field(
         description="JSON Schema of the parameters (drives forms)."
     )
     default_params: dict[str, Any]
+    parity: list[EngineParity] = Field(
+        default_factory=list, description="Cross-engine parity status."
+    )
 
 
 class ExecutionOverrides(BaseModel):
@@ -43,10 +55,15 @@ class ExecutionOverrides(BaseModel):
     borrow_cost_bps_per_year: float | None = None
     cash_rate_annual: float | None = None
     gross_cap: float | None = None
+    margin_spread_bps_per_year: float | None = None
 
 
 class RunRequest(BaseModel):
-    """A backtest request. Exactly one of ``universe`` and ``symbols``."""
+    """A backtest request. Exactly one of ``universe`` and ``symbols``, or ``sleeves``.
+
+    A composite run has ``strategy = "stack"`` and its strategies in ``sleeves``;
+    ``overlays`` apply in list order to any run (sleeve, combine, portfolio stages).
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -63,12 +80,16 @@ class RunRequest(BaseModel):
     benchmark: str | None = "SPY"
     seed: int = 0
     acknowledged_quality_errors: list[str] = Field(default_factory=list)
+    overlays: list[OverlaySpec] = Field(default_factory=list)
+    sleeves: list[SleeveSpec] | None = None
 
 
 class RunSummary(BaseModel):
     run_id: str
     created_at: dt.datetime
     strategy: str
+    sleeves: list[str] = Field(default_factory=list, description="Sleeve strategies of a stack.")
+    overlays: list[str] = Field(default_factory=list)
     universe: str | None
     symbols: int
     first_session: dt.date
@@ -92,6 +113,8 @@ class RunSummary(BaseModel):
             run_id=record.run_id,
             created_at=record.created_at,
             strategy=record.config.strategy,
+            sleeves=[s.strategy for s in record.config.sleeves or []],
+            overlays=[o.id for o in record.config.overlays],
             universe=(
                 f"{record.universe.name} v{record.universe.version}" if record.universe else None
             ),
@@ -110,6 +133,19 @@ class RunSummary(BaseModel):
             research_family=record.assumptions.research_family,
             warnings=len(record.warnings),
         )
+
+
+class StackSeries(BaseModel):
+    """How a composite run built its book, session by session (empty for single runs).
+
+    Keys: ``sleeve.<label>.gross`` (gross weight each sleeve contributes after the
+    ensemble), ``sleeve.<label>.raw_gross`` (before), ``ensemble.<label>.scalar``,
+    ``vol_target.scale``, ``vol_target.ex_ante``, ``regime.<label>.on`` (share of the
+    sleeve's symbols switched on), ``drawdown_brake.*``, ``stack.gross``, ``stack.net``.
+    """
+
+    sessions: list[dt.date]
+    series: dict[str, list[float | None]]
 
 
 class RunDetail(RunRecord):
@@ -326,8 +362,30 @@ class TrialsOut(BaseModel):
     next_trial: int = Field(description="Trial number the next run in this family will get.")
 
 
-class OverlayOut(BaseModel):
+class PresetOut(BaseModel):
+    """A ready-made run: the Lab fills its form with it."""
+
     id: str
     name: str
     summary: str
+    description_md: str
+    strategy: str
+    sleeves: list[SleeveSpec]
+    overlays: list[OverlaySpec]
+
+
+class OverlayOut(BaseModel):
+    id: str
+    name: str
+    stage: Literal["sleeve", "combine", "portfolio"] = Field(
+        description="sleeve: each sleeve alone; combine: merges sleeves; portfolio: the whole book."
+    )
+    summary: str
+    rationale_md: str
+    rules_md: str
+    references: list[Reference]
+    path_dependent: bool = Field(
+        description="The output depends on the overlay's own past decisions (stops, brake)."
+    )
     params_schema: dict[str, Any]
+    default_params: dict[str, Any]

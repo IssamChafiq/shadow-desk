@@ -81,6 +81,17 @@ class SmaCross:
         ],
         data_requirements=["daily_ohlcv"],
         default_universe="core_etf_us",
+        rules_md=(
+            "After every close, for each symbol: compute SMA(fast) and SMA(slow) of the "
+            "point-in-time adjusted closes. The symbol is **in signal** when SMA(fast) > "
+            "SMA(slow). Symbols in signal share the capital equally; the others are flat. "
+            "A symbol with fewer than `slow` sessions of history stays flat."
+        ),
+        failure_modes=[
+            "V-shaped recoveries: it exits late and re-enters late.",
+            "Sideways markets: the averages cross back and forth and every crossing pays costs.",
+            "Equal weighting resizes every position when one symbol enters or leaves.",
+        ],
     )
     Params: ClassVar[type[BaseModel]] = SmaCrossParams
 

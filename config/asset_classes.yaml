@@ -1,0 +1,7 @@
+# Asset class of each known symbol, used by the position_caps overlay's class caps.
+# Unlisted symbols have no class: only the per-symbol cap applies to them.
+equity: [SPY, QQQ, IWM, EFA, EEM, XLB, XLC, XLE, XLF, XLI, XLK, XLP, XLU, XLV, XLY, EWA, EWC, XOP, GDX]
+bond: [TLT, IEF, SHY]
+credit: [LQD, HYG]
+commodity: [GLD, SLV, DBC, USO]
+real_estate: [VNQ, XLRE]

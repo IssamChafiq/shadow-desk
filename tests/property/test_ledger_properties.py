@@ -69,6 +69,7 @@ def test_books_balance_and_equity_identity_holds(
             if borrow:
                 portfolio.accrue_borrow(D, last, cfg.daily_borrow_rate())
             portfolio.accrue_interest(D, 0.0002)
+            portfolio.accrue_margin(D, cfg.daily_margin_rate())  # trades may borrow cash
         values = portfolio.mark_to_market(D, last)
         equity = portfolio.reconcile(values)  # raises on any mismatch
 
@@ -114,7 +115,7 @@ def test_no_orders_when_target_is_within_the_band(current: dict[str, float], shi
 @settings(max_examples=200, deadline=None)
 @given(
     target=st.dictionaries(st.sampled_from(SYMBOLS), weights, max_size=3),
-    cap=st.floats(min_value=0.1, max_value=1.0),
+    cap=st.floats(min_value=0.1, max_value=2.0),
     allow=st.booleans(),
 )
 def test_planned_weights_respect_the_cap_and_the_short_rule(

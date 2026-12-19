@@ -121,6 +121,8 @@ class RunIndex(Base):
     trial_number: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(16))
     sharpe: Mapped[float | None] = mapped_column(Float, nullable=True)
+    sleeves: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    """Sleeve strategy ids of a composite run, comma-delimited on both ends (",a,b,")."""
 
     __table_args__ = (
         Index("ix_runs_family", "research_family", "trial_number"),

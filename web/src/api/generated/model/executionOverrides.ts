@@ -20,5 +20,6 @@ export interface ExecutionOverrides {
   gross_cap?: number | null;
   half_spread_bps?: number | null;
   impact_k?: number | null;
+  margin_spread_bps_per_year?: number | null;
   rebalance_band?: number | null;
 }

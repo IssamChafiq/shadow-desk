@@ -18,6 +18,7 @@ export interface RunAssumptions {
   fractional_shares: boolean;
   frictionless: boolean;
   gross_cap: number;
+  margin?: string;
   price_basis: PriceBasis;
   rebalance_band: number;
   research_family: string;

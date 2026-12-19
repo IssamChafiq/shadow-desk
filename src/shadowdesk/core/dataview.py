@@ -85,6 +85,7 @@ class MarketPanel:
     notes: tuple[PanelNote, ...] = ()
     _session_index: Mapping[dt.date, int] = field(default_factory=dict)
     _symbol_index: Mapping[str, int] = field(default_factory=dict)
+    _subsets: dict[tuple[str, ...], MarketPanel] = field(default_factory=dict)
 
     @classmethod
     def from_frames(
@@ -170,6 +171,44 @@ class MarketPanel:
             return self._symbol_index[symbol]
         except KeyError:
             raise KeyError(f"{symbol} is not in this panel") from None
+
+    def subset(self, symbols: Sequence[str]) -> MarketPanel:
+        """The same sessions restricted to ``symbols`` (in that order); cached.
+
+        A sleeve of a composite run sees only its own universe: its "equal weight
+        across symbols" or "1/N slots" must not count the other sleeves' symbols.
+        """
+        key = tuple(symbols)
+        if key == self.symbols:
+            return self
+        cached = self._subsets.get(key)
+        if cached is not None:
+            return cached
+        cols = [self.symbol_index(s) for s in key]
+        wanted = set(key)
+
+        def pick(array: FloatArray) -> FloatArray:
+            return _read_only(np.ascontiguousarray(array[:, cols]))
+
+        events = {
+            i: kept
+            for i, evs in self.events.items()
+            if (kept := tuple(e for e in evs if e.symbol in wanted))
+        }
+        panel = MarketPanel(
+            sessions=self.sessions,
+            symbols=key,
+            raw={f: pick(a) for f, a in self.raw.items()},
+            base={f: pick(a) for f, a in self.base.items()},
+            price_factor=pick(self.price_factor),
+            volume_factor=pick(self.volume_factor),
+            events=events,
+            notes=tuple(n for n in self.notes if n.symbol in wanted),
+            _session_index=self._session_index,
+            _symbol_index={s: j for j, s in enumerate(key)},
+        )
+        self._subsets[key] = panel
+        return panel
 
     def view(self, index: int) -> DataView:
         """The world as seen after the close of session ``index``."""
@@ -266,6 +305,10 @@ class DataView:
     ) -> float:
         """The value of ``field`` on ``day``; raises :class:`LookAheadError` after ``as_of``."""
         return float(self.history(symbol, field, 1, adjusted=adjusted, end=day)[-1])
+
+    def select(self, symbols: Sequence[str]) -> DataView:
+        """The same moment in time, restricted to ``symbols``."""
+        return DataView(self._panel.subset(symbols), self._index)
 
     def has_bar(self, symbol: str) -> bool:
         return math.isfinite(self.latest(symbol, adjusted=False))
