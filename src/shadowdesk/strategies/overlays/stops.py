@@ -18,7 +18,7 @@ from shadowdesk.strategies.overlays.sdk import (
     adjust,
     register_overlay,
 )
-from shadowdesk.strategies.sdk import StrategyState, params_as
+from shadowdesk.strategies.sdk import StrategyState, params_as, state_dataclass
 
 RATIONALE = """\
 A strategy's own exit can come too late: a trend rule waits for its moving
@@ -34,6 +34,7 @@ still go through the stop.
 """
 
 
+@state_dataclass
 @dataclass(slots=True)
 class _Entry:
     side: int

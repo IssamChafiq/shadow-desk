@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import datetime as dt
 import functools
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 
 CAPITAL = "capital"
@@ -92,6 +92,21 @@ class JournalEntry:
     postings: tuple[Posting, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class LedgerState:
+    """Everything a ledger needs to carry on after a restart, without its entries.
+
+    The balances, the journal totals (every debit and credit ever posted) and the
+    number of entries so far are enough to keep posting and checking: the entries
+    themselves live in the persisted journal, not in the account snapshot.
+    """
+
+    balances: dict[str, int]
+    debits: int
+    credits: int
+    entry_count: int
+
+
 class Ledger:
     """Append-only journal with running balances."""
 
@@ -101,6 +116,34 @@ class Ledger:
         self._assets = 0
         self._debits = 0
         self._credits = 0
+        self._offset = 0
+        """Entries posted before this ledger was restored (keeps entry ids continuous)."""
+
+    @classmethod
+    def from_balances(
+        cls, balances: Mapping[str, int], *, debits: int, credits: int, entry_count: int = 0
+    ) -> Ledger:
+        """Resume a ledger from stored balances, with no entries of its own yet.
+
+        Asset total is recomputed from the balances. New entries get ids after
+        ``entry_count``, so a stepped account numbers its journal like a full run.
+        """
+        ledger = cls()
+        ledger._balances = dict(balances)
+        ledger._assets = sum(v for a, v in ledger._balances.items() if is_asset(a))
+        ledger._debits = debits
+        ledger._credits = credits
+        ledger._offset = entry_count
+        return ledger
+
+    def to_state(self) -> LedgerState:
+        """A snapshot that :meth:`from_balances` turns back into an equivalent ledger."""
+        return LedgerState(
+            balances=dict(self._balances),
+            debits=self._debits,
+            credits=self._credits,
+            entry_count=self._offset + len(self._entries),
+        )
 
     def post(self, session: dt.date, memo: str, lines: Iterable[tuple[str, int]]) -> JournalEntry:
         """Record one balanced entry. Zero lines are dropped; an empty entry is skipped."""
@@ -111,7 +154,7 @@ class Ledger:
         if total != 0:
             detail = ", ".join(f"{p.account} {p.amount:+d}" for p in postings)
             raise UnbalancedEntryError(f"{session} {memo}: off by {total} cents ({detail})")
-        entry = JournalEntry(len(self._entries) + 1, session, memo, postings)
+        entry = JournalEntry(self._offset + len(self._entries) + 1, session, memo, postings)
         if postings:
             self._entries.append(entry)
             self._debits += debits
@@ -132,6 +175,15 @@ class Ledger:
     @property
     def entries(self) -> list[JournalEntry]:
         return list(self._entries)
+
+    @property
+    def entry_count(self) -> int:
+        """Entries posted so far, including those before a restore."""
+        return self._offset + len(self._entries)
+
+    def entries_since(self, count: int) -> list[JournalEntry]:
+        """Entries posted after the first ``count`` (by :attr:`entry_count`)."""
+        return self._entries[max(0, count - self._offset) :]
 
     def __iter__(self) -> Iterator[JournalEntry]:
         return iter(self._entries)

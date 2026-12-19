@@ -8,9 +8,12 @@ with a :class:`~shadowdesk.core.types.TargetPortfolio`.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import dataclasses
+import datetime as dt
+import math
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, ClassVar, Literal, Protocol, runtime_checkable
+from typing import Any, ClassVar, Literal, Protocol, cast, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -59,9 +62,113 @@ class StrategyState:
     The engine creates it once per run with :meth:`Strategy.init_state` and passes
     the same object to every call. It must only ever hold values derived from
     data the strategy has already seen.
+
+    A paper account stops and resumes between sessions, so the values must survive
+    :meth:`to_json` / :meth:`from_json`. Allowed: ``None``, bool, int, float (NaN and
+    infinities included), str, ``datetime.date``, tuples, lists, dicts with string keys,
+    :class:`~shadowdesk.core.types.TargetPortfolio`, nested ``StrategyState`` and dataclasses
+    registered with :func:`state_dataclass`. Anything else raises ``TypeError`` at once.
     """
 
     values: dict[str, Any] = field(default_factory=dict)
+
+    def to_json(self) -> dict[str, Any]:
+        """The values as a JSON-safe tree (tagged where JSON has no native type)."""
+        return cast(dict[str, Any], _encode(self.values))
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> StrategyState:
+        """Rebuild the state written by :meth:`to_json`; values compare equal to the originals."""
+        return cls(cast(dict[str, Any], _decode(dict(data))))
+
+
+_STATE_DATACLASSES: dict[str, type] = {}
+
+
+def state_dataclass[C: type](cls: C) -> C:
+    """Allow a dataclass inside :class:`StrategyState` (all its fields must be state-safe)."""
+    if not dataclasses.is_dataclass(cls):
+        raise TypeError(f"{cls.__name__} is not a dataclass")
+    _STATE_DATACLASSES[f"{cls.__module__}.{cls.__qualname__}"] = cls
+    return cls
+
+
+def _encode(value: Any) -> Any:
+    if value is None or isinstance(value, bool | int | str):
+        return value
+    if isinstance(value, float):
+        if math.isfinite(value):
+            return value
+        return {"$float": "nan" if math.isnan(value) else ("inf" if value > 0 else "-inf")}
+    if isinstance(value, dt.datetime):
+        raise TypeError("strategy state cannot hold datetimes, only dates")
+    if isinstance(value, dt.date):
+        return {"$date": value.isoformat()}
+    if isinstance(value, tuple):
+        return {"$tuple": [_encode(v) for v in value]}
+    if isinstance(value, list):
+        return [_encode(v) for v in value]
+    if isinstance(value, StrategyState):
+        return {"$state": _encode(value.values)}
+    if isinstance(value, TargetPortfolio):
+        return {
+            "$target": {
+                "as_of": value.as_of.isoformat(),
+                "weights": _encode(dict(value.weights)),
+                "reasons": _encode(dict(value.reasons)),
+                "diagnostics": _encode({k: dict(v) for k, v in value.diagnostics.items()}),
+                "rebalance": value.rebalance,
+                "trace": _encode(dict(value.trace)),
+            }
+        }
+    if isinstance(value, Mapping):
+        out: dict[str, Any] = {}
+        for key, item in value.items():
+            if not isinstance(key, str) or key.startswith("$"):
+                raise TypeError(f"strategy state keys must be plain strings, got {key!r}")
+            out[key] = _encode(item)
+        return out
+    name = f"{type(value).__module__}.{type(value).__qualname__}"
+    if dataclasses.is_dataclass(value) and name in _STATE_DATACLASSES:
+        fields = {f.name: _encode(getattr(value, f.name)) for f in dataclasses.fields(value)}
+        return {"$dc": name, "fields": fields}
+    item_method = getattr(value, "item", None)  # numpy scalars
+    if callable(item_method) and type(value).__module__ == "numpy":
+        return _encode(item_method())
+    raise TypeError(f"{type(value).__name__} is not allowed in strategy state: {value!r}")
+
+
+def _decode(data: Any) -> Any:
+    if isinstance(data, list):
+        return [_decode(v) for v in data]
+    if not isinstance(data, dict):
+        return data
+    if len(data) == 1 or "$dc" in data:
+        (tag,) = ("$dc",) if "$dc" in data else data
+        if tag == "$float":
+            return float(data["$float"])
+        if tag == "$date":
+            return dt.date.fromisoformat(data["$date"])
+        if tag == "$tuple":
+            return tuple(_decode(v) for v in data["$tuple"])
+        if tag == "$state":
+            return StrategyState(_decode(data["$state"]))
+        if tag == "$target":
+            t = data["$target"]
+            return TargetPortfolio(
+                dt.date.fromisoformat(t["as_of"]),
+                _decode(t["weights"]),
+                _decode(t["reasons"]),
+                _decode(t["diagnostics"]),
+                t["rebalance"],
+                _decode(t["trace"]),
+            )
+        if tag == "$dc":
+            cls = _STATE_DATACLASSES.get(data["$dc"])
+            if cls is None:
+                raise TypeError(f"unknown state dataclass {data['$dc']!r}")
+            return cls(**{k: _decode(v) for k, v in data["fields"].items()})
+    return {k: _decode(v) for k, v in data.items()}
 
 
 @runtime_checkable

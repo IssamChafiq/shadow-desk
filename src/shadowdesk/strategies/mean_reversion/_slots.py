@@ -15,9 +15,10 @@ from dataclasses import dataclass, field
 
 from shadowdesk.core.dataview import DataView
 from shadowdesk.core.types import TargetPortfolio
-from shadowdesk.strategies.sdk import StrategyState
+from shadowdesk.strategies.sdk import StrategyState, state_dataclass
 
 
+@state_dataclass
 @dataclass(slots=True)
 class Entry:
     side: int

@@ -67,6 +67,15 @@ class TradeResult:
     realized: int
 
 
+@dataclass(frozen=True, slots=True)
+class PortfolioState:
+    """Cash and positions as plain data (cents and shares), without the ledger."""
+
+    cash: int
+    positions: dict[str, Position]
+    """Copies: changing them never touches the portfolio they came from."""
+
+
 class Portfolio:
     """Cash and positions of one simulated account, mirrored in a ledger."""
 
@@ -78,6 +87,24 @@ class Portfolio:
         self.positions: dict[str, Position] = {}
         self.ledger.post(
             opened_on, "Opening capital", [(CASH, capital_cents), (CAPITAL, -capital_cents)]
+        )
+
+    @classmethod
+    def from_state(cls, state: PortfolioState, ledger: Ledger) -> Portfolio:
+        """Resume a portfolio from a snapshot; no opening entry is posted.
+
+        ``ledger`` must already hold the matching balances (``Ledger.from_balances``):
+        the next :meth:`reconcile` raises if the two disagree.
+        """
+        portfolio = cls.__new__(cls)
+        portfolio.ledger = ledger
+        portfolio.cash = state.cash
+        portfolio.positions = {s: Position(p.quantity, p.cost) for s, p in state.positions.items()}
+        return portfolio
+
+    def to_state(self) -> PortfolioState:
+        return PortfolioState(
+            self.cash, {s: Position(p.quantity, p.cost) for s, p in self.positions.items()}
         )
 
     # ----------------------------------------------------------------- reading
