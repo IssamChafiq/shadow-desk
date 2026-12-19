@@ -38,6 +38,65 @@ class AdjustmentNote:
     reason: str
 
 
+@dataclass(frozen=True, slots=True)
+class AdjustmentEvent:
+    """One applicable corporate action, as multiplicative factors.
+
+    ``price_factor`` multiplies every price *before* ``ex_date``;
+    ``volume_factor`` multiplies every volume before it. The ``kind`` and
+    ``value`` are kept so the engine can also act on the event (a dividend
+    credited as cash, a split changing the share count).
+    """
+
+    ex_date: dt.date
+    kind: str
+    value: float
+    price_factor: float
+    volume_factor: float
+
+
+def adjustment_events(
+    dates: list[dt.date], closes: list[float | None], actions: pl.DataFrame
+) -> tuple[list[AdjustmentEvent], list[AdjustmentNote]]:
+    """Turn raw actions into back-adjustment factors, causally.
+
+    ``dates`` and ``closes`` are one symbol's sorted raw sessions. Each factor
+    only uses the close of the session before its ex-date, so it is known on
+    the ex-date itself: nothing here looks ahead. Actions after the last date
+    are ignored; actions that cannot be applied become notes.
+    """
+    notes: list[AdjustmentNote] = []
+    events: list[AdjustmentEvent] = []
+    if not dates:
+        return events, notes
+    last = dates[-1]
+    for ex_date, kind, value in (
+        actions.sort("ex_date").select("ex_date", "type", "value").iter_rows()
+    ):
+        if ex_date > last:
+            continue  # not yet knowable at the end of this series
+        prev_idx = bisect.bisect_left(dates, ex_date) - 1
+        if prev_idx < 0:
+            notes.append(AdjustmentNote(ex_date, kind, value, "no bar before the ex-date"))
+            continue
+        if kind == ActionType.SPLIT.value:
+            if value <= 0:
+                notes.append(AdjustmentNote(ex_date, kind, value, "non-positive split ratio"))
+                continue
+            events.append(AdjustmentEvent(ex_date, kind, value, 1.0 / value, value))
+        elif kind == ActionType.DIVIDEND.value:
+            prev_close = closes[prev_idx]
+            if value <= 0 or prev_close is None or value >= prev_close:
+                notes.append(
+                    AdjustmentNote(ex_date, kind, value, "dividend not in (0, previous close)")
+                )
+                continue
+            events.append(AdjustmentEvent(ex_date, kind, value, 1.0 - value / prev_close, 1.0))
+        else:
+            notes.append(AdjustmentNote(ex_date, kind, value, "unknown action type"))
+    return events, notes
+
+
 def _split_factor_expr(splits: pl.DataFrame, date_col: str) -> pl.Expr:
     """Product of the ratios of all splits strictly after each row's date."""
     factor = pl.lit(1.0)
@@ -116,40 +175,14 @@ def back_adjust(
     if raw_bars.is_empty():
         return raw_bars, []
     bars = raw_bars.sort("session_date")
-    dates = bars["session_date"].to_list()
-    closes = bars["close"].to_list()
-    last = dates[-1]
-
-    notes: list[AdjustmentNote] = []
-    events: list[tuple[dt.date, float, float]] = []  # (ex_date, price factor, volume factor)
-    for ex_date, kind, value in (
-        actions.sort("ex_date").select("ex_date", "type", "value").iter_rows()
-    ):
-        if ex_date > last:
-            continue  # not yet knowable at the end of this series
-        prev_idx = bisect.bisect_left(dates, ex_date) - 1
-        if prev_idx < 0:
-            notes.append(AdjustmentNote(ex_date, kind, value, "no bar before the ex-date"))
-            continue
-        if kind == ActionType.SPLIT.value:
-            if value <= 0:
-                notes.append(AdjustmentNote(ex_date, kind, value, "non-positive split ratio"))
-                continue
-            events.append((ex_date, 1.0 / value, value))
-        elif kind == ActionType.DIVIDEND.value:
-            prev_close = closes[prev_idx]
-            if value <= 0 or prev_close is None or value >= prev_close:
-                notes.append(
-                    AdjustmentNote(ex_date, kind, value, "dividend not in (0, previous close)")
-                )
-                continue
-            events.append((ex_date, 1.0 - value / prev_close, 1.0))
-        else:
-            notes.append(AdjustmentNote(ex_date, kind, value, "unknown action type"))
+    events, notes = adjustment_events(
+        bars["session_date"].to_list(), bars["close"].to_list(), actions
+    )
 
     price_factor = pl.lit(1.0)
     volume_factor = pl.lit(1.0)
-    for ex_date, pf, vf in events:
+    for ev in events:
+        ex_date, pf, vf = ev.ex_date, ev.price_factor, ev.volume_factor
         before = pl.col("session_date") < ex_date
         price_factor = price_factor * pl.when(before).then(pf).otherwise(1.0)
         volume_factor = volume_factor * pl.when(before).then(vf).otherwise(1.0)

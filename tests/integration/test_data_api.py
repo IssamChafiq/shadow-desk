@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import datetime as dt
-import time
 from collections.abc import Iterator
-from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from _support.api import wait_for_job
 from _support.market import Clock, FakeProvider, make_actions, make_bars, utc
 from shadowdesk.api.main import create_app
 
@@ -36,16 +35,6 @@ def client(provider: FakeProvider, clock: Clock) -> Iterator[TestClient]:
     app = create_app(web_dist=None, providers=lambda: [provider], clock=clock)
     with TestClient(app) as c:
         yield c
-
-
-def wait_for_job(client: TestClient, job_id: str) -> dict[str, Any]:
-    deadline = time.monotonic() + 30
-    while time.monotonic() < deadline:
-        job: dict[str, Any] = client.get(f"{API}/jobs/{job_id}").json()
-        if job["state"] in {"succeeded", "failed", "cancelled"}:
-            return job
-        time.sleep(0.05)
-    raise AssertionError("job did not finish")
 
 
 def create_test_universe(client: TestClient) -> None:

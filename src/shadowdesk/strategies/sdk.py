@@ -1,0 +1,146 @@
+"""Strategy contract and registry.
+
+A strategy is written once against this contract and runs unchanged on every
+engine and in paper accounts. It reads data only through a
+:class:`~shadowdesk.core.dataview.DataView` and answers each session close
+with a :class:`~shadowdesk.core.types.TargetPortfolio`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any, ClassVar, Literal, Protocol, runtime_checkable
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from shadowdesk.core.dataview import DataView
+from shadowdesk.core.types import TargetPortfolio
+
+Family = Literal["trend", "momentum", "mean_reversion", "stat_arb", "allocation", "ml", "ai"]
+
+
+class Reference(BaseModel):
+    """A source behind a strategy. ``link`` is only set when it is a verified URL."""
+
+    model_config = ConfigDict(frozen=True)
+
+    authors: str
+    year: int
+    title: str
+    link: str | None = None
+
+
+class StrategyMeta(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    id: str = Field(pattern=r"^[a-z][a-z0-9_]{1,40}$")
+    name: str
+    family: Family
+    summary: str
+    """One line."""
+    rationale_md: str
+    """Economic intuition in plain language, 100-250 words."""
+    references: list[Reference]
+    data_requirements: list[str]
+    default_universe: str
+    can_short: bool = False
+    """Whether the strategy may emit negative weights (the run must also allow shorting)."""
+
+
+@dataclass
+class StrategyState:
+    """Mutable memory a strategy keeps between sessions (positions entered, counters...).
+
+    The engine creates it once per run with :meth:`Strategy.init_state` and passes
+    the same object to every call. It must only ever hold values derived from
+    data the strategy has already seen.
+    """
+
+    values: dict[str, Any] = field(default_factory=dict)
+
+
+@runtime_checkable
+class Strategy(Protocol):
+    meta: ClassVar[StrategyMeta]
+    Params: ClassVar[type[BaseModel]]
+
+    def warmup_sessions(self, params: BaseModel) -> int:
+        """Sessions of history needed before the first meaningful decision."""
+        ...
+
+    def init_state(self, params: BaseModel) -> StrategyState: ...
+
+    def on_session_close(
+        self, view: DataView, state: StrategyState, params: BaseModel
+    ) -> TargetPortfolio:
+        """Decide the target after the close of ``view.as_of``, using data up to it only."""
+        ...
+
+
+class UnknownStrategyError(KeyError):
+    pass
+
+
+class InvalidParamsError(ValueError):
+    def __init__(self, strategy_id: str, error: ValidationError) -> None:
+        super().__init__(f"invalid parameters for {strategy_id}: {error}")
+        self.strategy_id = strategy_id
+        self.error = error
+
+
+_REGISTRY: dict[str, type[Strategy]] = {}
+
+
+def register_strategy[S: type[Strategy]](cls: S) -> S:
+    """Class decorator adding a strategy to the registry under ``meta.id``."""
+    strategy_id = cls.meta.id
+    existing = _REGISTRY.get(strategy_id)
+    if existing is not None and existing is not cls:
+        raise ValueError(f"strategy id {strategy_id!r} registered twice")
+    words = len(cls.meta.rationale_md.split())
+    if not 100 <= words <= 250:
+        raise ValueError(f"{strategy_id}: rationale has {words} words, expected 100-250")
+    _REGISTRY[strategy_id] = cls
+    return cls
+
+
+def _load_builtin() -> None:
+    # Importing the packages runs their @register_strategy decorators.
+    from shadowdesk.strategies import allocation, trend  # noqa: F401
+
+
+def get_strategy(strategy_id: str) -> Strategy:
+    """A fresh instance of a registered strategy."""
+    _load_builtin()
+    try:
+        return _REGISTRY[strategy_id]()
+    except KeyError:
+        raise UnknownStrategyError(strategy_id) from None
+
+
+def list_strategies() -> list[StrategyMeta]:
+    _load_builtin()
+    return sorted((cls.meta for cls in _REGISTRY.values()), key=lambda m: (m.family, m.id))
+
+
+def strategy_ids() -> list[str]:
+    return [m.id for m in list_strategies()]
+
+
+def parse_params(strategy: Strategy, params: dict[str, Any]) -> BaseModel:
+    """Validate raw parameters against the strategy's ``Params`` model."""
+    try:
+        return strategy.Params.model_validate(params)
+    except ValidationError as error:
+        raise InvalidParamsError(strategy.meta.id, error) from error
+
+
+def params_as[P: BaseModel](params: BaseModel, kind: type[P]) -> P:
+    """Narrow a ``BaseModel`` to the strategy's own ``Params`` class."""
+    if not isinstance(params, kind):
+        raise TypeError(f"expected {kind.__name__}, got {type(params).__name__}")
+    return params
+
+
+StrategyFactory = Callable[[], Strategy]

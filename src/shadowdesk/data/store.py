@@ -96,6 +96,7 @@ class MarketDataStore:
     def __init__(self, data_dir: Path, provider_order: Sequence[str]) -> None:
         self.root = data_dir
         self.provider_order = list(provider_order)
+        self._hash_cache: dict[tuple[object, ...], str] = {}
 
     # ---------------------------------------------------------------- paths
 
@@ -193,21 +194,20 @@ class MarketDataStore:
     def query_bars(
         self, symbol: str, provider: str, start: dt.date | None, end: dt.date | None
     ) -> pl.DataFrame:
-        """Raw bars in ``[start, end]`` (inclusive, either bound optional) via DuckDB."""
+        """Raw bars in ``[start, end]`` (inclusive, either bound optional).
+
+        One file is read directly with Polars: opening a DuckDB connection costs
+        more than the read itself. DuckDB serves the cross-file queries.
+        """
         path = self.bars_path(provider, symbol)
         if not path.is_file():
             return pl.DataFrame(schema=BAR_SCHEMA)
-        with _connect() as con:
-            frame = con.sql(
-                """
-                SELECT * FROM read_parquet($path)
-                WHERE ($start IS NULL OR session_date >= $start)
-                  AND ($end IS NULL OR session_date <= $end)
-                ORDER BY session_date
-                """,
-                params={"path": _glob(path), "start": start, "end": end},
-            ).pl()
-        return conform(frame, BAR_SCHEMA)
+        frame = pl.scan_parquet(path)
+        if start is not None:
+            frame = frame.filter(pl.col("session_date") >= start)
+        if end is not None:
+            frame = frame.filter(pl.col("session_date") <= end)
+        return conform(frame.sort("session_date").collect(), BAR_SCHEMA)
 
     # ---------------------------------------------------------------- price bases
 
@@ -263,6 +263,18 @@ class MarketDataStore:
         Re-ingesting identical data therefore keeps the same hash, while any revised
         price or added dividend changes it.
         """
+        sym = normalize_symbol(symbol)
+        key = (
+            sym,
+            provider,
+            start,
+            end,
+            _stamp(self.bars_path(provider, sym)),
+            _stamp(self.actions_path(sym)),
+        )
+        cached = self._hash_cache.get(key)
+        if cached is not None:
+            return cached
         bars = self.query_bars(symbol, provider, start, end)
         actions = self.read_actions(symbol)
         if start is not None:
@@ -278,7 +290,11 @@ class MarketDataStore:
         digest.update(b"--actions--\n")
         for row in actions.select("ex_date", "type", "value").iter_rows():
             digest.update(_canonical(row))
-        return digest.hexdigest()
+        value = digest.hexdigest()
+        if len(self._hash_cache) > 4096:
+            self._hash_cache.clear()
+        self._hash_cache[key] = value
+        return value
 
     def snapshot_hash(
         self, symbols: Iterable[str], start: dt.date | None, end: dt.date | None
@@ -294,6 +310,15 @@ class MarketDataStore:
             part = self.content_hash(sym, provider, start, end) if provider else "missing"
             digest.update(f"{sym}={provider}:{part}\n".encode())
         return digest.hexdigest()
+
+
+def _stamp(path: Path) -> tuple[int, int] | None:
+    """File identity for caching: files are replaced atomically, so this changes on write."""
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return None
+    return stat.st_mtime_ns, stat.st_size
 
 
 def _canonical(row: tuple[object, ...]) -> bytes:

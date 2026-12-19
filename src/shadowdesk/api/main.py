@@ -16,8 +16,9 @@ from fastapi.staticfiles import StaticFiles
 
 from shadowdesk import __version__
 from shadowdesk.api.problems import install_problem_handlers
-from shadowdesk.api.routers import data, health, jobs, universes
+from shadowdesk.api.routers import data, health, jobs, runs, strategies, universes
 from shadowdesk.api.schemas.problem import ProblemDetail
+from shadowdesk.core.execution import ExecutionConfig
 from shadowdesk.data.ingest import Clock
 from shadowdesk.data.providers import build_providers
 from shadowdesk.data.quality import QualityRepository
@@ -26,6 +27,8 @@ from shadowdesk.data.store import MarketDataStore
 from shadowdesk.data.universes import UniverseRegistry
 from shadowdesk.jobs.runner import JobRunner
 from shadowdesk.log import configure_logging, get_logger
+from shadowdesk.runs.service import RunService
+from shadowdesk.runs.store import RunStore
 from shadowdesk.settings import CONFIG_DIR, PROJECT_ROOT, Settings, get_settings
 
 API_PREFIX = "/api/v1"
@@ -129,7 +132,14 @@ def create_app(
         redoc_url=None,
     )
     app.state.job_runner = job_runner
-    app.state.data_service = build_data_service(settings, providers=providers, clock=clock)
+    data_service = build_data_service(settings, providers=providers, clock=clock)
+    app.state.data_service = data_service
+    app.state.run_service = RunService(
+        data=data_service,
+        store=RunStore(settings.paths.results_dir / "runs"),
+        default_execution=lambda: ExecutionConfig.from_costs(settings.costs),
+        clock=clock or _utc_now,
+    )
     install_problem_handlers(app)
     app.middleware("http")(_request_context)
 
@@ -138,6 +148,8 @@ def create_app(
     v1.include_router(universes.router)
     v1.include_router(data.router)
     v1.include_router(jobs.router)
+    v1.include_router(strategies.router)
+    v1.include_router(runs.router)
     app.include_router(v1)
 
     if web_dist is not None:

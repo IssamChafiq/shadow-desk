@@ -180,6 +180,33 @@
         "title": "BarsResponse",
         "type": "object"
       },
+      "BenchmarkResult": {
+        "properties": {
+          "final_equity": {
+            "title": "Final Equity",
+            "type": "number"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/Metrics"
+          },
+          "strategy": {
+            "default": "buy_and_hold",
+            "title": "Strategy",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "final_equity",
+          "metrics"
+        ],
+        "title": "BenchmarkResult",
+        "type": "object"
+      },
       "CheckResult": {
         "properties": {
           "count": {
@@ -233,6 +260,40 @@
         "title": "CheckStatus",
         "type": "string"
       },
+      "CostTotals": {
+        "description": "Money paid and received over the run, in the account currency.",
+        "properties": {
+          "borrow": {
+            "title": "Borrow",
+            "type": "number"
+          },
+          "commissions": {
+            "title": "Commissions",
+            "type": "number"
+          },
+          "dividends": {
+            "title": "Dividends",
+            "type": "number"
+          },
+          "interest": {
+            "title": "Interest",
+            "type": "number"
+          },
+          "slippage": {
+            "title": "Slippage",
+            "type": "number"
+          }
+        },
+        "required": [
+          "commissions",
+          "slippage",
+          "borrow",
+          "dividends",
+          "interest"
+        ],
+        "title": "CostTotals",
+        "type": "object"
+      },
       "CoverageResponse": {
         "properties": {
           "items": {
@@ -282,6 +343,229 @@
         "title": "EventLevel",
         "type": "string"
       },
+      "ExcludedSymbol": {
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "reason"
+        ],
+        "title": "ExcludedSymbol",
+        "type": "object"
+      },
+      "ExecutionConfig": {
+        "additionalProperties": false,
+        "description": "How orders are timed, sized and charged. Costs are on by default.\n\nDefaults equal ``config/settings.yaml``; :meth:`from_costs`\nbuilds one from the configured defaults.",
+        "properties": {
+          "allow_short": {
+            "default": false,
+            "title": "Allow Short",
+            "type": "boolean"
+          },
+          "borrow_cost_bps_per_year": {
+            "default": 50.0,
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Borrow Cost Bps Per Year",
+            "type": "number"
+          },
+          "cash_rate_annual": {
+            "default": 0.0,
+            "maximum": 0.25,
+            "minimum": 0.0,
+            "title": "Cash Rate Annual",
+            "type": "number"
+          },
+          "commission_bps": {
+            "default": 5.0,
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Commission Bps",
+            "type": "number"
+          },
+          "commission_min": {
+            "default": 1.0,
+            "minimum": 0.0,
+            "title": "Commission Min",
+            "type": "number"
+          },
+          "fill_timing": {
+            "$ref": "#/components/schemas/FillTiming",
+            "default": "next_open"
+          },
+          "fractional_shares": {
+            "default": false,
+            "title": "Fractional Shares",
+            "type": "boolean"
+          },
+          "gross_cap": {
+            "default": 1.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Gross Cap",
+            "type": "number"
+          },
+          "half_spread_bps": {
+            "default": 2.0,
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Half Spread Bps",
+            "type": "number"
+          },
+          "impact_k": {
+            "default": 0.0,
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Impact K",
+            "type": "number"
+          },
+          "rebalance_band": {
+            "default": 0.02,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Rebalance Band",
+            "type": "number"
+          }
+        },
+        "title": "ExecutionConfig",
+        "type": "object"
+      },
+      "ExecutionOverrides": {
+        "additionalProperties": false,
+        "description": "Overrides of the configured execution defaults; omitted fields keep them.",
+        "properties": {
+          "allow_short": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Short"
+          },
+          "borrow_cost_bps_per_year": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Borrow Cost Bps Per Year"
+          },
+          "cash_rate_annual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Rate Annual"
+          },
+          "commission_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Bps"
+          },
+          "commission_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Min"
+          },
+          "fill_timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FillTiming"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fractional_shares": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fractional Shares"
+          },
+          "gross_cap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Cap"
+          },
+          "half_spread_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Half Spread Bps"
+          },
+          "impact_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Impact K"
+          },
+          "rebalance_band": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rebalance Band"
+          }
+        },
+        "title": "ExecutionOverrides",
+        "type": "object"
+      },
       "FieldError": {
         "description": "One field-level validation error, mapped onto a form field by the UI.",
         "properties": {
@@ -315,6 +599,15 @@
         ],
         "title": "FieldError",
         "type": "object"
+      },
+      "FillTiming": {
+        "description": "When an order decided after the close of session *t* is executed.\n\n``next_open`` is the default and the honest one: the decision uses the close\nof *t*, so the earliest realistic execution is the open of *t + 1*.\n``same_close`` assumes a market-on-close order filled at the very price the\ndecision was computed from. That is optimistic, and labelled as such in the UI.",
+        "enum": [
+          "next_open",
+          "same_close"
+        ],
+        "title": "FillTiming",
+        "type": "string"
       },
       "HealthResponse": {
         "description": "Liveness, versions and data freshness.",
@@ -525,6 +818,330 @@
         "title": "JobState",
         "type": "string"
       },
+      "Metrics": {
+        "description": "Every metric of one run. Fractions, not percentages (0.12 = 12 %).",
+        "properties": {
+          "alpha": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha"
+          },
+          "avg_holding_period": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Holding Period"
+          },
+          "avg_loss": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Loss"
+          },
+          "avg_win": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Win"
+          },
+          "beta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta"
+          },
+          "cagr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cagr"
+          },
+          "calmar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calmar"
+          },
+          "correlation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation"
+          },
+          "cost_drag": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Drag"
+          },
+          "exposure_gross": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exposure Gross"
+          },
+          "exposure_net": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exposure Net"
+          },
+          "hit_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hit Rate"
+          },
+          "information_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Information Ratio"
+          },
+          "kurtosis": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kurtosis"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "max_drawdown_duration": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown Duration"
+          },
+          "open_positions": {
+            "default": 0,
+            "title": "Open Positions",
+            "type": "integer"
+          },
+          "profit_factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Factor"
+          },
+          "psr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Psr"
+          },
+          "round_trips": {
+            "default": 0,
+            "title": "Round Trips",
+            "type": "integer"
+          },
+          "sessions": {
+            "default": 0,
+            "title": "Sessions",
+            "type": "integer"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          },
+          "skewness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skewness"
+          },
+          "sortino": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sortino"
+          },
+          "time_under_water": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Under Water"
+          },
+          "total_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Return"
+          },
+          "tracking_error": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Error"
+          },
+          "trades": {
+            "default": 0,
+            "title": "Trades",
+            "type": "integer"
+          },
+          "turnover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turnover"
+          },
+          "ulcer_index": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ulcer Index"
+          },
+          "volatility": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volatility"
+          }
+        },
+        "title": "Metrics",
+        "type": "object"
+      },
       "PriceBasis": {
         "description": "How prices are presented on read.\n\n``adjusted``: back-adjusted for splits and dividends, so the series behaves\nlike a total-return index. A strategy that reads it sees the return an\ninvestor who reinvested every dividend would have earned. The default for\nresearch backtests. Historical values change every time a new dividend is\npaid, because each payment rescales everything before it.\n\n``raw_with_actions``: prices exactly as they traded on the day, plus the list\nof corporate actions. The engine credits dividends as cash on the ex-date and\nrescales positions on splits. The default for paper accounts, because the\npast never changes, so a recorded journal stays reproducible.",
         "enum": [
@@ -715,6 +1332,41 @@
         "title": "QualityReport",
         "type": "object"
       },
+      "Reference": {
+        "description": "A source behind a strategy. ``link`` is only set when it is a verified URL.",
+        "properties": {
+          "authors": {
+            "title": "Authors",
+            "type": "string"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "authors",
+          "year",
+          "title"
+        ],
+        "title": "Reference",
+        "type": "object"
+      },
       "RefreshRequest": {
         "description": "Refresh a whole universe or an explicit list of symbols (exactly one of the two).",
         "properties": {
@@ -765,6 +1417,683 @@
           }
         },
         "title": "RefreshRequest",
+        "type": "object"
+      },
+      "RunAssumptions": {
+        "description": "The labels every result is shown with.",
+        "properties": {
+          "commission": {
+            "title": "Commission",
+            "type": "string"
+          },
+          "engine": {
+            "title": "Engine",
+            "type": "string"
+          },
+          "fill_timing": {
+            "$ref": "#/components/schemas/FillTiming"
+          },
+          "fill_timing_label": {
+            "title": "Fill Timing Label",
+            "type": "string"
+          },
+          "fractional_shares": {
+            "title": "Fractional Shares",
+            "type": "boolean"
+          },
+          "frictionless": {
+            "title": "Frictionless",
+            "type": "boolean"
+          },
+          "gross_cap": {
+            "title": "Gross Cap",
+            "type": "number"
+          },
+          "price_basis": {
+            "$ref": "#/components/schemas/PriceBasis"
+          },
+          "rebalance_band": {
+            "title": "Rebalance Band",
+            "type": "number"
+          },
+          "research_family": {
+            "title": "Research Family",
+            "type": "string"
+          },
+          "risk_free": {
+            "title": "Risk Free",
+            "type": "string"
+          },
+          "shorting": {
+            "title": "Shorting",
+            "type": "string"
+          },
+          "slippage": {
+            "title": "Slippage",
+            "type": "string"
+          },
+          "trial_count": {
+            "description": "Runs in this research family, this one included.",
+            "title": "Trial Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "engine",
+          "price_basis",
+          "fill_timing",
+          "fill_timing_label",
+          "commission",
+          "slippage",
+          "frictionless",
+          "rebalance_band",
+          "fractional_shares",
+          "shorting",
+          "gross_cap",
+          "risk_free",
+          "trial_count",
+          "research_family"
+        ],
+        "title": "RunAssumptions",
+        "type": "object"
+      },
+      "RunConfig": {
+        "additionalProperties": false,
+        "description": "A frozen backtest request: strategy, data, period, capital and execution model.",
+        "properties": {
+          "acknowledged_quality_errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Acknowledged Quality Errors",
+            "type": "array"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "SPY",
+            "title": "Benchmark"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "engine": {
+            "const": "reference",
+            "default": "reference",
+            "title": "Engine",
+            "type": "string"
+          },
+          "execution": {
+            "$ref": "#/components/schemas/ExecutionConfig"
+          },
+          "initial_capital": {
+            "default": 100000.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000000000.0,
+            "title": "Initial Capital",
+            "type": "number"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "price_basis": {
+            "$ref": "#/components/schemas/PriceBasis",
+            "default": "adjusted"
+          },
+          "seed": {
+            "default": 0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "strategy": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Strategy",
+            "type": "string"
+          },
+          "symbols": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbols"
+          },
+          "universe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe"
+          },
+          "universe_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe Version"
+          }
+        },
+        "required": [
+          "strategy",
+          "start",
+          "end"
+        ],
+        "title": "RunConfig",
+        "type": "object"
+      },
+      "RunDetail": {
+        "properties": {
+          "app_version": {
+            "title": "App Version",
+            "type": "string"
+          },
+          "assumptions": {
+            "$ref": "#/components/schemas/RunAssumptions"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BenchmarkResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "config": {
+            "$ref": "#/components/schemas/RunConfig"
+          },
+          "config_hash": {
+            "title": "Config Hash",
+            "type": "string"
+          },
+          "costs": {
+            "$ref": "#/components/schemas/CostTotals"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "data_snapshot_hash": {
+            "title": "Data Snapshot Hash",
+            "type": "string"
+          },
+          "duration_s": {
+            "title": "Duration S",
+            "type": "number"
+          },
+          "excluded": {
+            "items": {
+              "$ref": "#/components/schemas/ExcludedSymbol"
+            },
+            "title": "Excluded",
+            "type": "array"
+          },
+          "final_equity": {
+            "title": "Final Equity",
+            "type": "number"
+          },
+          "first_session": {
+            "format": "date",
+            "title": "First Session",
+            "type": "string"
+          },
+          "initial_capital": {
+            "title": "Initial Capital",
+            "type": "number"
+          },
+          "last_session": {
+            "format": "date",
+            "title": "Last Session",
+            "type": "string"
+          },
+          "ledger_entries": {
+            "title": "Ledger Entries",
+            "type": "integer"
+          },
+          "metric_definitions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Formula and plain-language meaning of each metric (UI tooltips).",
+            "title": "Metric Definitions",
+            "type": "object"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/Metrics"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "symbols": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Symbols",
+            "type": "array"
+          },
+          "universe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UniverseUsed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warmup_sessions": {
+            "title": "Warmup Sessions",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "created_at",
+          "duration_s",
+          "app_version",
+          "config",
+          "config_hash",
+          "data_snapshot_hash",
+          "universe",
+          "symbols",
+          "excluded",
+          "first_session",
+          "last_session",
+          "sessions",
+          "warmup_sessions",
+          "initial_capital",
+          "final_equity",
+          "assumptions",
+          "metrics",
+          "benchmark",
+          "costs",
+          "ledger_entries",
+          "warnings",
+          "metric_definitions"
+        ],
+        "title": "RunDetail",
+        "type": "object"
+      },
+      "RunRequest": {
+        "additionalProperties": false,
+        "description": "A backtest request. Exactly one of ``universe`` and ``symbols``.",
+        "properties": {
+          "acknowledged_quality_errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Acknowledged Quality Errors",
+            "type": "array"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "SPY",
+            "title": "Benchmark"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "execution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionOverrides"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "initial_capital": {
+            "default": 100000.0,
+            "title": "Initial Capital",
+            "type": "number"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "price_basis": {
+            "$ref": "#/components/schemas/PriceBasis",
+            "default": "adjusted"
+          },
+          "seed": {
+            "default": 0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "strategy": {
+            "title": "Strategy",
+            "type": "string"
+          },
+          "symbols": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbols"
+          },
+          "universe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe"
+          },
+          "universe_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe Version"
+          }
+        },
+        "required": [
+          "strategy",
+          "start",
+          "end"
+        ],
+        "title": "RunRequest",
+        "type": "object"
+      },
+      "RunStatus": {
+        "enum": [
+          "completed"
+        ],
+        "title": "RunStatus",
+        "type": "string"
+      },
+      "RunSummary": {
+        "properties": {
+          "cagr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cagr"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "fill_timing": {
+            "$ref": "#/components/schemas/FillTiming"
+          },
+          "final_equity": {
+            "title": "Final Equity",
+            "type": "number"
+          },
+          "first_session": {
+            "format": "date",
+            "title": "First Session",
+            "type": "string"
+          },
+          "frictionless": {
+            "title": "Frictionless",
+            "type": "boolean"
+          },
+          "last_session": {
+            "format": "date",
+            "title": "Last Session",
+            "type": "string"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "price_basis": {
+            "$ref": "#/components/schemas/PriceBasis"
+          },
+          "research_family": {
+            "title": "Research Family",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          },
+          "strategy": {
+            "title": "Strategy",
+            "type": "string"
+          },
+          "symbols": {
+            "title": "Symbols",
+            "type": "integer"
+          },
+          "total_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Return"
+          },
+          "trial_count": {
+            "title": "Trial Count",
+            "type": "integer"
+          },
+          "universe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe"
+          },
+          "warnings": {
+            "title": "Warnings",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id",
+          "created_at",
+          "strategy",
+          "universe",
+          "symbols",
+          "first_session",
+          "last_session",
+          "price_basis",
+          "fill_timing",
+          "frictionless",
+          "final_equity",
+          "total_return",
+          "cagr",
+          "sharpe",
+          "max_drawdown",
+          "trial_count",
+          "research_family",
+          "warnings"
+        ],
+        "title": "RunSummary",
+        "type": "object"
+      },
+      "StrategyOut": {
+        "properties": {
+          "can_short": {
+            "title": "Can Short",
+            "type": "boolean"
+          },
+          "data_requirements": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Data Requirements",
+            "type": "array"
+          },
+          "default_params": {
+            "additionalProperties": true,
+            "title": "Default Params",
+            "type": "object"
+          },
+          "default_universe": {
+            "title": "Default Universe",
+            "type": "string"
+          },
+          "family": {
+            "enum": [
+              "trend",
+              "momentum",
+              "mean_reversion",
+              "stat_arb",
+              "allocation",
+              "ml",
+              "ai"
+            ],
+            "title": "Family",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "params_schema": {
+            "additionalProperties": true,
+            "description": "JSON Schema of the parameters (drives forms).",
+            "title": "Params Schema",
+            "type": "object"
+          },
+          "rationale_md": {
+            "title": "Rationale Md",
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "$ref": "#/components/schemas/Reference"
+            },
+            "title": "References",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "family",
+          "summary",
+          "rationale_md",
+          "references",
+          "data_requirements",
+          "default_universe",
+          "can_short",
+          "params_schema",
+          "default_params"
+        ],
+        "title": "StrategyOut",
         "type": "object"
       },
       "SymbolCoverageOut": {
@@ -1095,6 +2424,24 @@
           "symbols"
         ],
         "title": "UniverseSpec",
+        "type": "object"
+      },
+      "UniverseUsed": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "version"
+        ],
+        "title": "UniverseUsed",
         "type": "object"
       }
     }
@@ -1808,6 +3155,353 @@
         "summary": "Cancel Job",
         "tags": [
           "jobs"
+        ]
+      }
+    },
+    "/api/v1/runs": {
+      "get": {
+        "description": "Stored runs, most recent first.",
+        "operationId": "listRuns",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunSummary"
+                  },
+                  "title": "Response Listruns",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "List Runs",
+        "tags": [
+          "runs"
+        ]
+      },
+      "post": {
+        "description": "Validate a backtest request and start it as a job; the job result holds the ``run_id``.",
+        "operationId": "createRun",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Create Run",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/runs/{run_id}": {
+      "get": {
+        "description": "Config, assumptions, metrics, benchmark, costs and warnings of one run.",
+        "operationId": "getRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Run",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/strategies": {
+      "get": {
+        "description": "Registered strategies with their rationale, references and parameter schema.",
+        "operationId": "listStrategies",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StrategyOut"
+                  },
+                  "title": "Response Liststrategies",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "List All",
+        "tags": [
+          "strategies"
+        ]
+      }
+    },
+    "/api/v1/strategies/{strategy_id}": {
+      "get": {
+        "operationId": "getStrategy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get One",
+        "tags": [
+          "strategies"
         ]
       }
     },
