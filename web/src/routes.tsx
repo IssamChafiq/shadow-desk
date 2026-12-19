@@ -1,14 +1,11 @@
 import type { RouteObject } from 'react-router'
 
 import { AppShell } from '@/components/layout/AppShell'
-import { ComparePage } from '@/pages/ComparePage'
 import { DataPage } from '@/pages/DataPage'
 import { JournalPage } from '@/pages/JournalPage'
-import { LabPage } from '@/pages/LabPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { PaperAccountsPage } from '@/pages/PaperAccountsPage'
 import { RouteErrorPage } from '@/pages/RouteErrorPage'
-import { RunDetailPage } from '@/pages/RunDetailPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { StrategiesPage } from '@/pages/StrategiesPage'
 import { SweepsPage } from '@/pages/SweepsPage'
@@ -23,9 +20,10 @@ export const routes: RouteObject[] = [
       { index: true, Component: TodayPage },
       { path: 'journal', Component: JournalPage },
       { path: 'paper-accounts', Component: PaperAccountsPage },
-      { path: 'lab', Component: LabPage },
-      { path: 'runs/:runId', Component: RunDetailPage },
-      { path: 'compare', Component: ComparePage },
+      // Research pages load their own chunks (forms, echarts, lightweight-charts) on first visit.
+      { path: 'lab', lazy: async () => ({ Component: (await import('@/pages/LabPage')).LabPage }) },
+      { path: 'runs/:runId', lazy: async () => ({ Component: (await import('@/pages/RunDetailPage')).RunDetailPage }) },
+      { path: 'compare', lazy: async () => ({ Component: (await import('@/pages/ComparePage')).ComparePage }) },
       { path: 'sweeps', Component: SweepsPage },
       { path: 'strategies', Component: StrategiesPage },
       { path: 'data', Component: DataPage },

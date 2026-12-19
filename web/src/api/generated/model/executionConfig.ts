@@ -13,42 +13,55 @@ import type { FillTiming } from './fillTiming';
  * builds one from the configured defaults.
  */
 export interface ExecutionConfig {
+  /** Let negative target weights open short positions. */
   allow_short?: boolean;
   /**
+     * Yearly fee on the value of short positions.
      * @minimum 0
      * @maximum 10000
      */
   borrow_cost_bps_per_year?: number;
   /**
+     * Interest on positive cash, also the Sharpe risk-free rate (0.04 = 4 %).
      * @minimum 0
      * @maximum 0.25
      */
   cash_rate_annual?: number;
   /**
+     * Commission as basis points of the traded value (5 = 0.05 %).
      * @minimum 0
      * @maximum 500
      */
   commission_bps?: number;
-  /** @minimum 0 */
+  /**
+     * Floor per order, in the account currency.
+     * @minimum 0
+     */
   commission_min?: number;
+  /** next_open: decide at the close, fill at the next open (honest). same_close: fill at the decision close (optimistic). */
   fill_timing?: FillTiming;
+  /** Allow buying fractions of a share. */
   fractional_shares?: boolean;
   /**
+     * Maximum sum of |weights|; larger targets are scaled down.
      * @maximum 1
      * @exclusiveMinimum 0
      */
   gross_cap?: number;
   /**
+     * Paid on every trade: buys lift the offer, sells hit the bid.
      * @minimum 0
      * @maximum 500
      */
   half_spread_bps?: number;
   /**
+     * Extra slippage of k x daily volatility x sqrt(participation).
      * @minimum 0
      * @maximum 10
      */
   impact_k?: number;
   /**
+     * Skip trades smaller than this weight change (0.02 = 2 % of equity).
      * @minimum 0
      * @maximum 1
      */

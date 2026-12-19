@@ -19,9 +19,12 @@ export default defineConfig({
     },
   },
   preview: { host: '127.0.0.1', port: 4173 },
+  // The tree-shaken echarts chunk is about 640 kB and loads only with the chart pages.
+  build: { chunkSizeWarningLimit: 700 },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    include: ['src/**/*.test.{ts,tsx}'],
   },
 })

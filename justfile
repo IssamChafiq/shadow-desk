@@ -9,6 +9,7 @@ default:
 setup:
     uv sync --frozen
     pnpm -C web install --frozen-lockfile
+    pnpm -C web exec playwright install chromium
     uv run pre-commit install
 
 # Sync once up front: two `uv run` syncing at the same time would fight over the locked .venv executables.
@@ -22,6 +23,12 @@ start:
     pnpm -C web build
     uv sync --frozen --inexact
     pnpm -C web exec concurrently --kill-others --names api,worker --prefix-colors blue,yellow "uv run --no-sync shadowdesk api" "uv run --no-sync shadowdesk worker"
+
+# Playwright smoke tests of the research loop on synthetic data (port 8765; not part of `check`).
+e2e:
+    pnpm -C web build
+    uv sync --frozen --inexact
+    pnpm -C web exec playwright test
 
 # The gate for every commit: lint, types, tests, generated-client drift.
 check: lint typecheck test drift

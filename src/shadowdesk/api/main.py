@@ -18,7 +18,16 @@ from fastapi.telemetry import TelemetryConfig
 
 from shadowdesk import __version__
 from shadowdesk.api.problems import install_problem_handlers
-from shadowdesk.api.routers import data, health, jobs, runs, strategies, universes
+from shadowdesk.api.routers import (
+    data,
+    health,
+    jobs,
+    overlays,
+    runs,
+    strategies,
+    trials,
+    universes,
+)
 from shadowdesk.api.schemas.problem import ProblemDetail
 from shadowdesk.data.ingest import Clock
 from shadowdesk.data.service import ProviderFactory
@@ -183,6 +192,8 @@ def create_app(
     v1.include_router(jobs.router)
     v1.include_router(strategies.router)
     v1.include_router(runs.router)
+    v1.include_router(trials.router)
+    v1.include_router(overlays.router)
     app.include_router(v1)
 
     if web_dist is not None:

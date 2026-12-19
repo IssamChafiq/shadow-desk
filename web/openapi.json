@@ -207,6 +207,80 @@
         "title": "BenchmarkResult",
         "type": "object"
       },
+      "CandleOut": {
+        "properties": {
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "open": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open"
+          },
+          "session": {
+            "format": "date",
+            "title": "Session",
+            "type": "string"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          }
+        },
+        "required": [
+          "session",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume"
+        ],
+        "title": "CandleOut",
+        "type": "object"
+      },
       "CheckResult": {
         "properties": {
           "count": {
@@ -259,6 +333,154 @@
         ],
         "title": "CheckStatus",
         "type": "string"
+      },
+      "CompareRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "run_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 2,
+            "title": "Run Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_ids"
+        ],
+        "title": "CompareRequest",
+        "type": "object"
+      },
+      "CompareResult": {
+        "description": "2-6 runs aligned on their common sessions.",
+        "properties": {
+          "correlation": {
+            "description": "Correlation of daily returns over the common sessions.",
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "title": "Correlation",
+            "type": "array"
+          },
+          "differences": {
+            "description": "Assumptions that differ between the runs.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Differences",
+            "type": "array"
+          },
+          "drawdown": {
+            "description": "Per run: drawdown of the rebased curve.",
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Drawdown",
+            "type": "array"
+          },
+          "equity": {
+            "description": "Per run: equity / equity on the first common session.",
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Equity",
+            "type": "array"
+          },
+          "metrics": {
+            "description": "Full-run metrics of each run.",
+            "items": {
+              "$ref": "#/components/schemas/MetricRow"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/CompareRun"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "sessions": {
+            "description": "Sessions common to every run.",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Sessions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "runs",
+          "sessions",
+          "equity",
+          "drawdown",
+          "metrics",
+          "correlation",
+          "differences"
+        ],
+        "title": "CompareResult",
+        "type": "object"
+      },
+      "CompareRun": {
+        "properties": {
+          "assumptions": {
+            "additionalProperties": true,
+            "title": "Assumptions",
+            "type": "object"
+          },
+          "first_session": {
+            "format": "date",
+            "title": "First Session",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_session": {
+            "format": "date",
+            "title": "Last Session",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "strategy": {
+            "title": "Strategy",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "label",
+          "strategy",
+          "first_session",
+          "last_session",
+          "assumptions"
+        ],
+        "title": "CompareRun",
+        "type": "object"
       },
       "CostTotals": {
         "description": "Money paid and received over the run, in the account currency.",
@@ -375,6 +597,40 @@
         "title": "DrawdownSeries",
         "type": "object"
       },
+      "EngineOption": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "available"
+        ],
+        "title": "EngineOption",
+        "type": "object"
+      },
       "EquitySeries": {
         "description": "The run's daily book, column by column (one value per session).",
         "properties": {
@@ -485,71 +741,83 @@
         "properties": {
           "allow_short": {
             "default": false,
-            "title": "Allow Short",
+            "description": "Let negative target weights open short positions.",
+            "title": "Allow shorting",
             "type": "boolean"
           },
           "borrow_cost_bps_per_year": {
             "default": 50.0,
+            "description": "Yearly fee on the value of short positions.",
             "maximum": 10000.0,
             "minimum": 0.0,
-            "title": "Borrow Cost Bps Per Year",
+            "title": "Borrow cost (bps per year)",
             "type": "number"
           },
           "cash_rate_annual": {
             "default": 0.0,
+            "description": "Interest on positive cash, also the Sharpe risk-free rate (0.04 = 4 %).",
             "maximum": 0.25,
             "minimum": 0.0,
-            "title": "Cash Rate Annual",
+            "title": "Cash rate (annual)",
             "type": "number"
           },
           "commission_bps": {
             "default": 5.0,
+            "description": "Commission as basis points of the traded value (5 = 0.05 %).",
             "maximum": 500.0,
             "minimum": 0.0,
-            "title": "Commission Bps",
+            "title": "Commission (bps)",
             "type": "number"
           },
           "commission_min": {
             "default": 1.0,
+            "description": "Floor per order, in the account currency.",
             "minimum": 0.0,
-            "title": "Commission Min",
+            "title": "Minimum commission",
             "type": "number"
           },
           "fill_timing": {
             "$ref": "#/components/schemas/FillTiming",
-            "default": "next_open"
+            "default": "next_open",
+            "description": "next_open: decide at the close, fill at the next open (honest). same_close: fill at the decision close (optimistic).",
+            "title": "Fill timing"
           },
           "fractional_shares": {
             "default": false,
-            "title": "Fractional Shares",
+            "description": "Allow buying fractions of a share.",
+            "title": "Fractional shares",
             "type": "boolean"
           },
           "gross_cap": {
             "default": 1.0,
+            "description": "Maximum sum of |weights|; larger targets are scaled down.",
             "exclusiveMinimum": 0.0,
             "maximum": 1.0,
-            "title": "Gross Cap",
+            "title": "Gross exposure cap",
             "type": "number"
           },
           "half_spread_bps": {
             "default": 2.0,
+            "description": "Paid on every trade: buys lift the offer, sells hit the bid.",
             "maximum": 500.0,
             "minimum": 0.0,
-            "title": "Half Spread Bps",
+            "title": "Half spread (bps)",
             "type": "number"
           },
           "impact_k": {
             "default": 0.0,
+            "description": "Extra slippage of k x daily volatility x sqrt(participation).",
             "maximum": 10.0,
             "minimum": 0.0,
-            "title": "Impact K",
+            "title": "Market impact k",
             "type": "number"
           },
           "rebalance_band": {
             "default": 0.02,
+            "description": "Skip trades smaller than this weight change (0.02 = 2 % of equity).",
             "maximum": 1.0,
             "minimum": 0.0,
-            "title": "Rebalance Band",
+            "title": "Rebalance band",
             "type": "number"
           }
         },
@@ -803,6 +1071,41 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "IndicatorSeries": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pane": {
+            "description": "'price' when on the price scale, else 'separate'.",
+            "title": "Pane",
+            "type": "string"
+          },
+          "values": {
+            "description": "Aligned on the candles' sessions.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "pane",
+          "values"
+        ],
+        "title": "IndicatorSeries",
+        "type": "object"
+      },
       "JobAccepted": {
         "properties": {
           "job_id": {
@@ -1054,6 +1357,41 @@
           "entries"
         ],
         "title": "LedgerPage",
+        "type": "object"
+      },
+      "MetricRow": {
+        "properties": {
+          "direction": {
+            "description": "'higher', 'lower' or 'neutral': which value is best.",
+            "title": "Direction",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "values": {
+            "description": "One per run, in request order.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "direction",
+          "values"
+        ],
+        "title": "MetricRow",
         "type": "object"
       },
       "Metrics": {
@@ -1378,6 +1716,72 @@
           }
         },
         "title": "Metrics",
+        "type": "object"
+      },
+      "OverlayOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "params_schema": {
+            "additionalProperties": true,
+            "title": "Params Schema",
+            "type": "object"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "summary",
+          "params_schema"
+        ],
+        "title": "OverlayOut",
+        "type": "object"
+      },
+      "PeriodReturnOut": {
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "1-12, or null for a whole year.",
+            "title": "Month"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "integer"
+          },
+          "value": {
+            "description": "Compounded return of the period (0.01 = 1 %).",
+            "title": "Value",
+            "type": "number"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "month",
+          "value",
+          "sessions"
+        ],
+        "title": "PeriodReturnOut",
         "type": "object"
       },
       "PositionOut": {
@@ -1747,6 +2151,123 @@
         "title": "RefreshRequest",
         "type": "object"
       },
+      "RunAnalytics": {
+        "description": "Series for the Run detail overview, one value per session where listed.",
+        "properties": {
+          "cost_annual_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Frictions per year in basis points of mean equity.",
+            "title": "Cost Annual Bps"
+          },
+          "cost_share_of_initial": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Cost Share Of Initial",
+            "type": "array"
+          },
+          "cumulative_costs": {
+            "description": "Commissions plus slippage paid up to each session, in currency.",
+            "items": {
+              "type": "number"
+            },
+            "title": "Cumulative Costs",
+            "type": "array"
+          },
+          "gross_exposure": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Gross Exposure",
+            "type": "array"
+          },
+          "monthly": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodReturnOut"
+            },
+            "title": "Monthly",
+            "type": "array"
+          },
+          "net_exposure": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Net Exposure",
+            "type": "array"
+          },
+          "rolling_sharpe": {
+            "description": "Null until a full window exists.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Rolling Sharpe",
+            "type": "array"
+          },
+          "rolling_volatility": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Rolling Volatility",
+            "type": "array"
+          },
+          "rolling_window": {
+            "description": "Sessions in the rolling window (252 = one year).",
+            "title": "Rolling Window",
+            "type": "integer"
+          },
+          "sessions": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Sessions",
+            "type": "array"
+          },
+          "yearly": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodReturnOut"
+            },
+            "title": "Yearly",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions",
+          "monthly",
+          "yearly",
+          "rolling_window",
+          "rolling_sharpe",
+          "rolling_volatility",
+          "gross_exposure",
+          "net_exposure",
+          "cumulative_costs",
+          "cost_share_of_initial",
+          "cost_annual_bps"
+        ],
+        "title": "RunAnalytics",
+        "type": "object"
+      },
       "RunAssumptions": {
         "description": "The labels every result is shown with.",
         "properties": {
@@ -1940,6 +2461,54 @@
         "title": "RunConfig",
         "type": "object"
       },
+      "RunDefaults": {
+        "description": "What the Lab needs to build a run form.",
+        "properties": {
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark"
+          },
+          "engines": {
+            "items": {
+              "$ref": "#/components/schemas/EngineOption"
+            },
+            "title": "Engines",
+            "type": "array"
+          },
+          "execution": {
+            "additionalProperties": true,
+            "description": "Configured execution defaults.",
+            "title": "Execution",
+            "type": "object"
+          },
+          "execution_schema": {
+            "additionalProperties": true,
+            "description": "JSON Schema of the execution model.",
+            "title": "Execution Schema",
+            "type": "object"
+          },
+          "initial_capital": {
+            "title": "Initial Capital",
+            "type": "number"
+          }
+        },
+        "required": [
+          "execution_schema",
+          "execution",
+          "initial_capital",
+          "benchmark",
+          "engines"
+        ],
+        "title": "RunDefaults",
+        "type": "object"
+      },
       "RunDetail": {
         "properties": {
           "app_version": {
@@ -1973,6 +2542,11 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "data_changed": {
+            "description": "The stored data differ from the run's snapshot: a re-run would differ.",
+            "title": "Data Changed",
+            "type": "boolean"
           },
           "data_snapshot_hash": {
             "title": "Data Snapshot Hash",
@@ -2086,7 +2660,8 @@
           "costs",
           "ledger_entries",
           "warnings",
-          "metric_definitions"
+          "metric_definitions",
+          "data_changed"
         ],
         "title": "RunDetail",
         "type": "object"
@@ -2224,6 +2799,15 @@
         ],
         "title": "RunRequest",
         "type": "object"
+      },
+      "RunSort": {
+        "description": "Orders of the run list: newest first, or best Sharpe first (runs without one last).",
+        "enum": [
+          "created_at",
+          "sharpe"
+        ],
+        "title": "RunSort",
+        "type": "string"
       },
       "RunStatus": {
         "enum": [
@@ -2447,6 +3031,70 @@
         "title": "StrategyOut",
         "type": "object"
       },
+      "SymbolChart": {
+        "description": "One symbol over the run: candles on the run's basis, trades and signal values.",
+        "properties": {
+          "candles": {
+            "items": {
+              "$ref": "#/components/schemas/CandleOut"
+            },
+            "title": "Candles",
+            "type": "array"
+          },
+          "data_changed": {
+            "description": "The stored data differ from the run's snapshot: candles may not match.",
+            "title": "Data Changed",
+            "type": "boolean"
+          },
+          "indicators": {
+            "items": {
+              "$ref": "#/components/schemas/IndicatorSeries"
+            },
+            "title": "Indicators",
+            "type": "array"
+          },
+          "price_basis": {
+            "$ref": "#/components/schemas/PriceBasis"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "trades": {
+            "items": {
+              "$ref": "#/components/schemas/TradeMarker"
+            },
+            "title": "Trades",
+            "type": "array"
+          },
+          "weights": {
+            "description": "Target weight decided at each session.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Weights",
+            "type": "array"
+          }
+        },
+        "required": [
+          "symbol",
+          "price_basis",
+          "candles",
+          "trades",
+          "indicators",
+          "weights",
+          "data_changed"
+        ],
+        "title": "SymbolChart",
+        "type": "object"
+      },
       "SymbolCoverageOut": {
         "properties": {
           "bars": {
@@ -2566,6 +3214,40 @@
         "title": "SymbolCoverageOut",
         "type": "object"
       },
+      "TradeMarker": {
+        "properties": {
+          "fill_price": {
+            "title": "Fill Price",
+            "type": "number"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "session": {
+            "format": "date",
+            "title": "Session",
+            "type": "string"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "side",
+          "quantity",
+          "fill_price",
+          "reason"
+        ],
+        "title": "TradeMarker",
+        "type": "object"
+      },
       "TradeOut": {
         "description": "A fill and the reason of the decision behind it.",
         "properties": {
@@ -2629,6 +3311,32 @@
           "reason"
         ],
         "title": "TradeOut",
+        "type": "object"
+      },
+      "TrialsOut": {
+        "description": "Trial registry of one research family.",
+        "properties": {
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "next_trial": {
+            "description": "Trial number the next run in this family will get.",
+            "title": "Next Trial",
+            "type": "integer"
+          },
+          "trial_count": {
+            "description": "Runs already stored in this family.",
+            "title": "Trial Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "family",
+          "trial_count",
+          "next_trial"
+        ],
+        "title": "TrialsOut",
         "type": "object"
       },
       "UniverseKind": {
@@ -3717,9 +4425,75 @@
         ]
       }
     },
+    "/api/v1/overlays": {
+      "get": {
+        "description": "Overlay metadata and parameter schemas.",
+        "operationId": "listOverlays",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OverlayOut"
+                  },
+                  "title": "Response Listoverlays",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "List Overlays",
+        "tags": [
+          "strategies"
+        ]
+      }
+    },
     "/api/v1/runs": {
       "get": {
-        "description": "Stored runs, most recent first.",
+        "description": "Stored runs, most recent first unless ``sort`` says otherwise.",
         "operationId": "listRuns",
         "parameters": [
           {
@@ -3777,6 +4551,17 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "description": "created_at: newest first; sharpe: best first.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RunSort",
+              "default": "created_at",
+              "description": "created_at: newest first; sharpe: best first."
             }
           }
         ],
@@ -3908,6 +4693,140 @@
         ]
       }
     },
+    "/api/v1/runs/compare": {
+      "post": {
+        "description": "2-6 runs aligned on their common sessions: curves, metrics, correlations, differences.",
+        "operationId": "compareRuns",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Compare Runs",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/runs/defaults": {
+      "get": {
+        "description": "Execution schema and configured defaults, capital, benchmark and engines (Lab form).",
+        "operationId": "getRunDefaults",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDefaults"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Run Defaults",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
     "/api/v1/runs/{run_id}": {
       "get": {
         "description": "Config, assumptions, metrics, benchmark, costs and warnings of one run.",
@@ -3976,6 +4895,79 @@
           }
         },
         "summary": "Get Run",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/runs/{run_id}/analytics": {
+      "get": {
+        "description": "Monthly and yearly returns, rolling one-year Sharpe and volatility, exposure, cost drag.",
+        "operationId": "getRunAnalytics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunAnalytics"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Run Analytics",
         "tags": [
           "runs"
         ]
@@ -4315,6 +5307,88 @@
         ]
       }
     },
+    "/api/v1/runs/{run_id}/symbols/{symbol}": {
+      "get": {
+        "description": "Candles of one symbol over the run, with its trades and the strategy's signal values.\n\nCandles use the run's price basis. ``adjusted`` candles are adjusted as of\nthe run's last session; fills were priced point in time, so a fill price can\nsit off the candle when a dividend came later.",
+        "operationId": "getRunSymbolChart",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "symbol",
+            "required": true,
+            "schema": {
+              "title": "Symbol",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SymbolChart"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Run Symbol Chart",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
     "/api/v1/runs/{run_id}/trades": {
       "get": {
         "description": "Every fill, oldest first, with the reason of the decision behind it.",
@@ -4543,6 +5617,79 @@
         "summary": "Get One",
         "tags": [
           "strategies"
+        ]
+      }
+    },
+    "/api/v1/trials/{family}": {
+      "get": {
+        "description": "How many runs a research family already holds.\n\nEvery run in a family is a trial: the more configurations tried, the more\nlikely the best one looks good by luck. The Lab shows this count before\nyou run, so each extra trial is a conscious choice.",
+        "operationId": "getTrials",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "family",
+            "required": true,
+            "schema": {
+              "title": "Family",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Trials",
+        "tags": [
+          "runs"
         ]
       }
     },

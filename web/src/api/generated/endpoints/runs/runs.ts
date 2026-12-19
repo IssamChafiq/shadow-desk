@@ -24,6 +24,8 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  CompareRequest,
+  CompareResult,
   DrawdownSeries,
   EquitySeries,
   GetRunLedgerParams,
@@ -34,10 +36,14 @@ import type {
   ListRunsParams,
   PositionsOn,
   ProblemDetail,
+  RunAnalytics,
+  RunDefaults,
   RunDetail,
   RunPage,
   RunRequest,
-  TradeOut
+  SymbolChart,
+  TradeOut,
+  TrialsOut
 } from '../../model';
 
 
@@ -129,7 +135,7 @@ export const getListRunsUrl = (params?: ListRunsParams,) => {
 }
 
 /**
- * Stored runs, most recent first.
+ * Stored runs, most recent first unless ``sort`` says otherwise.
  * @summary List Runs
  */
 export const listRuns = async (params?: ListRunsParams, options?: RequestInit): Promise<listRunsResponse> => {
@@ -185,7 +191,7 @@ export type ListRunsQueryError = ProblemDetail
 
 
 /**
- * Stored runs, most recent first.
+ * Stored runs, most recent first unless ``sort`` says otherwise.
  * @summary List Runs
  */
 export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError = ProblemDetail>(
@@ -199,7 +205,7 @@ export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRuns>>, TError> }
 /**
- * Stored runs, most recent first.
+ * Stored runs, most recent first unless ``sort`` says otherwise.
  * @summary List Runs
  */
 export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError = ProblemDetail>(
@@ -213,7 +219,7 @@ export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRuns>>, TError> }
 /**
- * Stored runs, most recent first.
+ * Stored runs, most recent first unless ``sort`` says otherwise.
  * @summary List Runs
  */
 export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError = ProblemDetail>(
@@ -221,7 +227,7 @@ export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRuns>>, TError> }
 /**
- * Stored runs, most recent first.
+ * Stored runs, most recent first unless ``sort`` says otherwise.
  * @summary List Runs
  */
 export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError = ProblemDetail>(
@@ -357,7 +363,278 @@ export const useCreateRun = <TError = ProblemDetail,
       > => {
       return useMutation(getCreateRunMutationOptions(options), queryClient);
     }
-    export type getRunResponse200 = {
+    export type compareRunsResponse200 = {
+  data: CompareResult
+  status: 200
+}
+
+export type compareRunsResponse404 = {
+  data: ProblemDetail
+  status: 404
+}
+
+export type compareRunsResponse409 = {
+  data: ProblemDetail
+  status: 409
+}
+
+export type compareRunsResponse422 = {
+  data: ProblemDetail
+  status: 422
+}
+
+export type compareRunsResponse500 = {
+  data: ProblemDetail
+  status: 500
+}
+
+export type compareRunsResponseSuccess = (compareRunsResponse200) & {
+  headers: Headers;
+};
+export type compareRunsResponseError = (compareRunsResponse404 | compareRunsResponse409 | compareRunsResponse422 | compareRunsResponse500) & {
+  headers: Headers;
+};
+
+export type compareRunsResponse = (compareRunsResponseSuccess | compareRunsResponseError)
+
+export const getCompareRunsUrl = () => {
+
+
+
+
+  return `/api/v1/runs/compare`
+}
+
+/**
+ * 2-6 runs aligned on their common sessions: curves, metrics, correlations, differences.
+ * @summary Compare Runs
+ */
+export const compareRuns = async (compareRequest: CompareRequest, options?: RequestInit): Promise<compareRunsResponse> => {
+
+  const res = await fetch(getCompareRunsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(compareRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: compareRunsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as compareRunsResponse
+}
+
+
+
+
+
+export const getCompareRunsMutationKey = () => ['compareRuns'] as const;
+
+export const getCompareRunsMutationOptions = <TError = ProblemDetail,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof compareRuns>>, TError,CompareRunsMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof compareRuns>>, TError,CompareRunsMutationVariables, TContext> => {
+
+const mutationKey = getCompareRunsMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof compareRuns>>, CompareRunsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  compareRuns(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompareRunsMutationResult = NonNullable<Awaited<ReturnType<typeof compareRuns>>>
+    export type CompareRunsMutationBody = CompareRequest
+    export type CompareRunsMutationError = ProblemDetail
+    export type CompareRunsMutationVariables = {data: CompareRequest}
+
+    /**
+ * 2-6 runs aligned on their common sessions: curves, metrics, correlations, differences.
+ * @summary Compare Runs
+ */
+export const useCompareRuns = <TError = ProblemDetail,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof compareRuns>>, TError,CompareRunsMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof compareRuns>>,
+        TError,
+        CompareRunsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompareRunsMutationOptions(options), queryClient);
+    }
+    export type getRunDefaultsResponse200 = {
+  data: RunDefaults
+  status: 200
+}
+
+export type getRunDefaultsResponse404 = {
+  data: ProblemDetail
+  status: 404
+}
+
+export type getRunDefaultsResponse409 = {
+  data: ProblemDetail
+  status: 409
+}
+
+export type getRunDefaultsResponse422 = {
+  data: ProblemDetail
+  status: 422
+}
+
+export type getRunDefaultsResponse500 = {
+  data: ProblemDetail
+  status: 500
+}
+
+export type getRunDefaultsResponseSuccess = (getRunDefaultsResponse200) & {
+  headers: Headers;
+};
+export type getRunDefaultsResponseError = (getRunDefaultsResponse404 | getRunDefaultsResponse409 | getRunDefaultsResponse422 | getRunDefaultsResponse500) & {
+  headers: Headers;
+};
+
+export type getRunDefaultsResponse = (getRunDefaultsResponseSuccess | getRunDefaultsResponseError)
+
+export const getGetRunDefaultsUrl = () => {
+
+
+
+
+  return `/api/v1/runs/defaults`
+}
+
+/**
+ * Execution schema and configured defaults, capital, benchmark and engines (Lab form).
+ * @summary Get Run Defaults
+ */
+export const getRunDefaults = async ( options?: RequestInit): Promise<getRunDefaultsResponse> => {
+
+  const res = await fetch(getGetRunDefaultsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getRunDefaultsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getRunDefaultsResponse
+}
+
+
+
+
+
+export const getGetRunDefaultsQueryKey = () => {
+    const queryKey = [
+    `/api/v1/runs/defaults`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getRunDefaults>>, ProblemDetail>;
+    }
+
+
+export const getGetRunDefaultsQueryOptions = <TData = Awaited<ReturnType<typeof getRunDefaults>>, TError = ProblemDetail>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunDefaults>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRunDefaultsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRunDefaults>>> = ({ signal }) => getRunDefaults({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRunDefaults>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunDefaults>>, TError> }
+}
+
+export type GetRunDefaultsQueryResult = NonNullable<Awaited<ReturnType<typeof getRunDefaults>>>
+export type GetRunDefaultsQueryError = ProblemDetail
+
+
+/**
+ * Execution schema and configured defaults, capital, benchmark and engines (Lab form).
+ * @summary Get Run Defaults
+ */
+export function useGetRunDefaults<TData = Awaited<ReturnType<typeof getRunDefaults>>, TError = ProblemDetail>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunDefaults>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunDefaults>>,
+          TError,
+          Awaited<ReturnType<typeof getRunDefaults>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunDefaults>>, TError> }
+/**
+ * Execution schema and configured defaults, capital, benchmark and engines (Lab form).
+ * @summary Get Run Defaults
+ */
+export function useGetRunDefaults<TData = Awaited<ReturnType<typeof getRunDefaults>>, TError = ProblemDetail>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunDefaults>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunDefaults>>,
+          TError,
+          Awaited<ReturnType<typeof getRunDefaults>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunDefaults>>, TError> }
+/**
+ * Execution schema and configured defaults, capital, benchmark and engines (Lab form).
+ * @summary Get Run Defaults
+ */
+export function useGetRunDefaults<TData = Awaited<ReturnType<typeof getRunDefaults>>, TError = ProblemDetail>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunDefaults>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunDefaults>>, TError> }
+/**
+ * Execution schema and configured defaults, capital, benchmark and engines (Lab form).
+ * @summary Get Run Defaults
+ */
+export function useGetRunDefaults<TData = Awaited<ReturnType<typeof getRunDefaults>>, TError = ProblemDetail>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunDefaults>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunDefaults>>, TError> } {
+
+  const queryOptions = getGetRunDefaultsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunDefaults>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type getRunResponse200 = {
   data: RunDetail
   status: 200
 }
@@ -503,6 +780,161 @@ export function useGetRun<TData = Awaited<ReturnType<typeof getRun>>, TError = P
   const queryOptions = getGetRunQueryOptions(runId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRun>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type getRunAnalyticsResponse200 = {
+  data: RunAnalytics
+  status: 200
+}
+
+export type getRunAnalyticsResponse404 = {
+  data: ProblemDetail
+  status: 404
+}
+
+export type getRunAnalyticsResponse409 = {
+  data: ProblemDetail
+  status: 409
+}
+
+export type getRunAnalyticsResponse422 = {
+  data: ProblemDetail
+  status: 422
+}
+
+export type getRunAnalyticsResponse500 = {
+  data: ProblemDetail
+  status: 500
+}
+
+export type getRunAnalyticsResponseSuccess = (getRunAnalyticsResponse200) & {
+  headers: Headers;
+};
+export type getRunAnalyticsResponseError = (getRunAnalyticsResponse404 | getRunAnalyticsResponse409 | getRunAnalyticsResponse422 | getRunAnalyticsResponse500) & {
+  headers: Headers;
+};
+
+export type getRunAnalyticsResponse = (getRunAnalyticsResponseSuccess | getRunAnalyticsResponseError)
+
+export const getGetRunAnalyticsUrl = (runId: string,) => {
+
+
+
+
+  return `/api/v1/runs/${runId}/analytics`
+}
+
+/**
+ * Monthly and yearly returns, rolling one-year Sharpe and volatility, exposure, cost drag.
+ * @summary Get Run Analytics
+ */
+export const getRunAnalytics = async (runId: string, options?: RequestInit): Promise<getRunAnalyticsResponse> => {
+
+  const res = await fetch(getGetRunAnalyticsUrl(runId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getRunAnalyticsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getRunAnalyticsResponse
+}
+
+
+
+
+
+export const getGetRunAnalyticsQueryKey = (runId: string,) => {
+    const queryKey = [
+    `/api/v1/runs/${runId}/analytics`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getRunAnalytics>>, ProblemDetail>;
+    }
+
+
+export const getGetRunAnalyticsQueryOptions = <TData = Awaited<ReturnType<typeof getRunAnalytics>>, TError = ProblemDetail>(runId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunAnalytics>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRunAnalyticsQueryKey(runId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRunAnalytics>>> = ({ signal }) => getRunAnalytics(runId, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: runId !== null && runId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRunAnalytics>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunAnalytics>>, TError> }
+}
+
+export type GetRunAnalyticsQueryResult = NonNullable<Awaited<ReturnType<typeof getRunAnalytics>>>
+export type GetRunAnalyticsQueryError = ProblemDetail
+
+
+/**
+ * Monthly and yearly returns, rolling one-year Sharpe and volatility, exposure, cost drag.
+ * @summary Get Run Analytics
+ */
+export function useGetRunAnalytics<TData = Awaited<ReturnType<typeof getRunAnalytics>>, TError = ProblemDetail>(
+ runId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunAnalytics>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunAnalytics>>,
+          TError,
+          Awaited<ReturnType<typeof getRunAnalytics>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunAnalytics>>, TError> }
+/**
+ * Monthly and yearly returns, rolling one-year Sharpe and volatility, exposure, cost drag.
+ * @summary Get Run Analytics
+ */
+export function useGetRunAnalytics<TData = Awaited<ReturnType<typeof getRunAnalytics>>, TError = ProblemDetail>(
+ runId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunAnalytics>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunAnalytics>>,
+          TError,
+          Awaited<ReturnType<typeof getRunAnalytics>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunAnalytics>>, TError> }
+/**
+ * Monthly and yearly returns, rolling one-year Sharpe and volatility, exposure, cost drag.
+ * @summary Get Run Analytics
+ */
+export function useGetRunAnalytics<TData = Awaited<ReturnType<typeof getRunAnalytics>>, TError = ProblemDetail>(
+ runId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunAnalytics>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunAnalytics>>, TError> }
+/**
+ * Monthly and yearly returns, rolling one-year Sharpe and volatility, exposure, cost drag.
+ * @summary Get Run Analytics
+ */
+export function useGetRunAnalytics<TData = Awaited<ReturnType<typeof getRunAnalytics>>, TError = ProblemDetail>(
+ runId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunAnalytics>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunAnalytics>>, TError> } {
+
+  const queryOptions = getGetRunAnalyticsQueryOptions(runId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunAnalytics>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1162,6 +1594,189 @@ export function useGetRunPositions<TData = Awaited<ReturnType<typeof getRunPosit
 
 
 
+export type getRunSymbolChartResponse200 = {
+  data: SymbolChart
+  status: 200
+}
+
+export type getRunSymbolChartResponse404 = {
+  data: ProblemDetail
+  status: 404
+}
+
+export type getRunSymbolChartResponse409 = {
+  data: ProblemDetail
+  status: 409
+}
+
+export type getRunSymbolChartResponse422 = {
+  data: ProblemDetail
+  status: 422
+}
+
+export type getRunSymbolChartResponse500 = {
+  data: ProblemDetail
+  status: 500
+}
+
+export type getRunSymbolChartResponseSuccess = (getRunSymbolChartResponse200) & {
+  headers: Headers;
+};
+export type getRunSymbolChartResponseError = (getRunSymbolChartResponse404 | getRunSymbolChartResponse409 | getRunSymbolChartResponse422 | getRunSymbolChartResponse500) & {
+  headers: Headers;
+};
+
+export type getRunSymbolChartResponse = (getRunSymbolChartResponseSuccess | getRunSymbolChartResponseError)
+
+export const getGetRunSymbolChartUrl = (runId: string,
+    symbol: string,) => {
+
+
+
+
+  return `/api/v1/runs/${runId}/symbols/${symbol}`
+}
+
+/**
+ * Candles of one symbol over the run, with its trades and the strategy's signal values.
+ *
+ * Candles use the run's price basis. ``adjusted`` candles are adjusted as of
+ * the run's last session; fills were priced point in time, so a fill price can
+ * sit off the candle when a dividend came later.
+ * @summary Get Run Symbol Chart
+ */
+export const getRunSymbolChart = async (runId: string,
+    symbol: string, options?: RequestInit): Promise<getRunSymbolChartResponse> => {
+
+  const res = await fetch(getGetRunSymbolChartUrl(runId,symbol),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getRunSymbolChartResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getRunSymbolChartResponse
+}
+
+
+
+
+
+export const getGetRunSymbolChartQueryKey = (runId: string,
+    symbol: string,) => {
+    const queryKey = [
+    `/api/v1/runs/${runId}/symbols/${symbol}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getRunSymbolChart>>, ProblemDetail>;
+    }
+
+
+export const getGetRunSymbolChartQueryOptions = <TData = Awaited<ReturnType<typeof getRunSymbolChart>>, TError = ProblemDetail>(runId: string,
+    symbol: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunSymbolChart>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRunSymbolChartQueryKey(runId,symbol);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRunSymbolChart>>> = ({ signal }) => getRunSymbolChart(runId,symbol, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: runId !== null && runId !== undefined && symbol !== null && symbol !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRunSymbolChart>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunSymbolChart>>, TError> }
+}
+
+export type GetRunSymbolChartQueryResult = NonNullable<Awaited<ReturnType<typeof getRunSymbolChart>>>
+export type GetRunSymbolChartQueryError = ProblemDetail
+
+
+/**
+ * Candles of one symbol over the run, with its trades and the strategy's signal values.
+ *
+ * Candles use the run's price basis. ``adjusted`` candles are adjusted as of
+ * the run's last session; fills were priced point in time, so a fill price can
+ * sit off the candle when a dividend came later.
+ * @summary Get Run Symbol Chart
+ */
+export function useGetRunSymbolChart<TData = Awaited<ReturnType<typeof getRunSymbolChart>>, TError = ProblemDetail>(
+ runId: string,
+    symbol: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunSymbolChart>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunSymbolChart>>,
+          TError,
+          Awaited<ReturnType<typeof getRunSymbolChart>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunSymbolChart>>, TError> }
+/**
+ * Candles of one symbol over the run, with its trades and the strategy's signal values.
+ *
+ * Candles use the run's price basis. ``adjusted`` candles are adjusted as of
+ * the run's last session; fills were priced point in time, so a fill price can
+ * sit off the candle when a dividend came later.
+ * @summary Get Run Symbol Chart
+ */
+export function useGetRunSymbolChart<TData = Awaited<ReturnType<typeof getRunSymbolChart>>, TError = ProblemDetail>(
+ runId: string,
+    symbol: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunSymbolChart>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunSymbolChart>>,
+          TError,
+          Awaited<ReturnType<typeof getRunSymbolChart>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunSymbolChart>>, TError> }
+/**
+ * Candles of one symbol over the run, with its trades and the strategy's signal values.
+ *
+ * Candles use the run's price basis. ``adjusted`` candles are adjusted as of
+ * the run's last session; fills were priced point in time, so a fill price can
+ * sit off the candle when a dividend came later.
+ * @summary Get Run Symbol Chart
+ */
+export function useGetRunSymbolChart<TData = Awaited<ReturnType<typeof getRunSymbolChart>>, TError = ProblemDetail>(
+ runId: string,
+    symbol: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunSymbolChart>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunSymbolChart>>, TError> }
+/**
+ * Candles of one symbol over the run, with its trades and the strategy's signal values.
+ *
+ * Candles use the run's price basis. ``adjusted`` candles are adjusted as of
+ * the run's last session; fills were priced point in time, so a fill price can
+ * sit off the candle when a dividend came later.
+ * @summary Get Run Symbol Chart
+ */
+export function useGetRunSymbolChart<TData = Awaited<ReturnType<typeof getRunSymbolChart>>, TError = ProblemDetail>(
+ runId: string,
+    symbol: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunSymbolChart>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunSymbolChart>>, TError> } {
+
+  const queryOptions = getGetRunSymbolChartQueryOptions(runId,symbol,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunSymbolChart>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 export type getRunTradesResponse200 = {
   data: TradeOut[]
   status: 200
@@ -1323,6 +1938,181 @@ export function useGetRunTrades<TData = Awaited<ReturnType<typeof getRunTrades>>
   const queryOptions = getGetRunTradesQueryOptions(runId,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunTrades>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type getTrialsResponse200 = {
+  data: TrialsOut
+  status: 200
+}
+
+export type getTrialsResponse404 = {
+  data: ProblemDetail
+  status: 404
+}
+
+export type getTrialsResponse409 = {
+  data: ProblemDetail
+  status: 409
+}
+
+export type getTrialsResponse422 = {
+  data: ProblemDetail
+  status: 422
+}
+
+export type getTrialsResponse500 = {
+  data: ProblemDetail
+  status: 500
+}
+
+export type getTrialsResponseSuccess = (getTrialsResponse200) & {
+  headers: Headers;
+};
+export type getTrialsResponseError = (getTrialsResponse404 | getTrialsResponse409 | getTrialsResponse422 | getTrialsResponse500) & {
+  headers: Headers;
+};
+
+export type getTrialsResponse = (getTrialsResponseSuccess | getTrialsResponseError)
+
+export const getGetTrialsUrl = (family: string,) => {
+
+
+
+
+  return `/api/v1/trials/${family}`
+}
+
+/**
+ * How many runs a research family already holds.
+ *
+ * Every run in a family is a trial: the more configurations tried, the more
+ * likely the best one looks good by luck. The Lab shows this count before
+ * you run, so each extra trial is a conscious choice.
+ * @summary Get Trials
+ */
+export const getTrials = async (family: string, options?: RequestInit): Promise<getTrialsResponse> => {
+
+  const res = await fetch(getGetTrialsUrl(family),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getTrialsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getTrialsResponse
+}
+
+
+
+
+
+export const getGetTrialsQueryKey = (family: string,) => {
+    const queryKey = [
+    `/api/v1/trials/${family}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getTrials>>, ProblemDetail>;
+    }
+
+
+export const getGetTrialsQueryOptions = <TData = Awaited<ReturnType<typeof getTrials>>, TError = ProblemDetail>(family: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTrials>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTrialsQueryKey(family);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTrials>>> = ({ signal }) => getTrials(family, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: family !== null && family !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTrials>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTrials>>, TError> }
+}
+
+export type GetTrialsQueryResult = NonNullable<Awaited<ReturnType<typeof getTrials>>>
+export type GetTrialsQueryError = ProblemDetail
+
+
+/**
+ * How many runs a research family already holds.
+ *
+ * Every run in a family is a trial: the more configurations tried, the more
+ * likely the best one looks good by luck. The Lab shows this count before
+ * you run, so each extra trial is a conscious choice.
+ * @summary Get Trials
+ */
+export function useGetTrials<TData = Awaited<ReturnType<typeof getTrials>>, TError = ProblemDetail>(
+ family: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTrials>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTrials>>,
+          TError,
+          Awaited<ReturnType<typeof getTrials>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTrials>>, TError> }
+/**
+ * How many runs a research family already holds.
+ *
+ * Every run in a family is a trial: the more configurations tried, the more
+ * likely the best one looks good by luck. The Lab shows this count before
+ * you run, so each extra trial is a conscious choice.
+ * @summary Get Trials
+ */
+export function useGetTrials<TData = Awaited<ReturnType<typeof getTrials>>, TError = ProblemDetail>(
+ family: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTrials>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTrials>>,
+          TError,
+          Awaited<ReturnType<typeof getTrials>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTrials>>, TError> }
+/**
+ * How many runs a research family already holds.
+ *
+ * Every run in a family is a trial: the more configurations tried, the more
+ * likely the best one looks good by luck. The Lab shows this count before
+ * you run, so each extra trial is a conscious choice.
+ * @summary Get Trials
+ */
+export function useGetTrials<TData = Awaited<ReturnType<typeof getTrials>>, TError = ProblemDetail>(
+ family: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTrials>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTrials>>, TError> }
+/**
+ * How many runs a research family already holds.
+ *
+ * Every run in a family is a trial: the more configurations tried, the more
+ * likely the best one looks good by luck. The Lab shows this count before
+ * you run, so each extra trial is a conscious choice.
+ * @summary Get Trials
+ */
+export function useGetTrials<TData = Awaited<ReturnType<typeof getTrials>>, TError = ProblemDetail>(
+ family: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTrials>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTrials>>, TError> } {
+
+  const queryOptions = getGetTrialsQueryOptions(family,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTrials>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

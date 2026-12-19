@@ -272,3 +272,113 @@ def test_listing_filters_pages_and_rebuilds_the_index(client: TestClient) -> Non
     assert client.get(f"{API}/runs").json()["total"] == 0
     assert store.sync_index() == 2 and store.sync_index() == 0
     assert client.get(f"{API}/runs").json()["total"] == 2
+
+
+def test_analytics_endpoint(client: TestClient) -> None:
+    run_id = start_run(client)
+    run = client.get(f"{API}/runs/{run_id}").json()
+    assert run["data_changed"] is False
+    a = client.get(f"{API}/runs/{run_id}/analytics").json()
+    n = run["sessions"]
+    assert len(a["sessions"]) == len(a["rolling_sharpe"]) == len(a["cumulative_costs"]) == n
+    assert a["rolling_window"] == 252
+    assert a["rolling_sharpe"][250] is None and a["rolling_sharpe"][-1] is not None
+    total = 1.0
+    for p in a["yearly"]:
+        total *= 1 + p["value"]
+    assert total - 1 == pytest.approx(run["metrics"]["total_return"])
+    assert (a["monthly"][0]["year"], a["monthly"][0]["month"]) == (2016, 1)
+    paid = run["costs"]["commissions"] + run["costs"]["slippage"]
+    assert a["cumulative_costs"][-1] == pytest.approx(paid, abs=0.02)
+    assert a["cost_annual_bps"] > 0
+    assert client.get(f"{API}/runs/r-20240101-000000-abcdef/analytics").status_code == 404
+
+
+def test_symbol_chart_endpoint(client: TestClient) -> None:
+    run_id = start_run(client)
+    run = client.get(f"{API}/runs/{run_id}").json()
+    chart = client.get(f"{API}/runs/{run_id}/symbols/fakea").json()
+    assert chart["symbol"] == "FAKEA" and chart["price_basis"] == "adjusted"
+    assert chart["candles"][0]["session"] == run["first_session"]
+    assert chart["candles"][-1]["session"] == run["last_session"]
+    names = {i["name"]: i for i in chart["indicators"]}
+    assert set(names) == {"sma_fast", "sma_slow"}
+    assert names["sma_fast"]["pane"] == "price"
+    assert len(names["sma_slow"]["values"]) == len(chart["candles"])
+    assert len(chart["weights"]) == len(chart["candles"])
+    assert chart["trades"] and all(t["reason"] for t in chart["trades"])
+    assert chart["data_changed"] is False
+    assert client.get(f"{API}/runs/{run_id}/symbols/FAKEC").status_code == 404
+    assert client.get(f"{API}/runs/{run_id}/symbols/bad$").status_code == 422
+
+
+def test_compare_endpoint(client: TestClient) -> None:
+    sma = start_run(client)
+    hold = start_run(client, strategy="buy_and_hold", price_basis="raw_with_actions")
+    r = client.post(f"{API}/runs/compare", json={"run_ids": [sma, hold]})
+    assert r.status_code == 200, r.text
+    c = r.json()
+    assert [x["run_id"] for x in c["runs"]] == [sma, hold]
+    assert c["equity"][0][0] == c["equity"][1][0] == 1.0
+    assert len(c["equity"][0]) == len(c["sessions"]) == len(c["drawdown"][1])
+    assert c["correlation"][0][0] == 1.0
+    assert c["correlation"][0][1] == pytest.approx(c["correlation"][1][0])
+    assert -1 <= c["correlation"][0][1] <= 1
+    rows = {m["key"]: m for m in c["metrics"]}
+    assert rows["sharpe"]["direction"] == "higher" and len(rows["sharpe"]["values"]) == 2
+    assert rows["volatility"]["direction"] == "lower"
+    assert any(d.startswith("price basis differs") for d in c["differences"])
+
+    for body in ({"run_ids": [sma]}, {"run_ids": [sma, sma]}, {"run_ids": [sma] * 7}):
+        assert client.post(f"{API}/runs/compare", json=body).status_code == 422
+    missing = {"run_ids": [sma, "r-20240101-000000-abcdef"]}
+    assert client.post(f"{API}/runs/compare", json=missing).status_code == 404
+
+
+def test_compare_without_overlap(client: TestClient) -> None:
+    early = start_run(client, start="2016-01-04", end="2017-12-29", strategy="buy_and_hold")
+    late = start_run(client, start="2019-01-02", end="2020-12-31", strategy="buy_and_hold")
+    r = client.post(f"{API}/runs/compare", json={"run_ids": [early, late]})
+    assert r.status_code == 422
+    assert "fewer than two sessions" in r.json()["errors"][0]["msg"]
+
+
+def test_defaults_trials_overlays_and_sort(client: TestClient) -> None:
+    d = client.get(f"{API}/runs/defaults").json()
+    assert d["execution"]["commission_bps"] == 5.0
+    assert d["execution_schema"]["properties"]["commission_bps"]["title"] == "Commission (bps)"
+    assert d["initial_capital"] == 100_000 and d["benchmark"] == "SPY"
+    assert [(e["name"], e["available"]) for e in d["engines"]] == [
+        ("reference", True),
+        ("backtrader", False),
+        ("nautilus", False),
+    ]
+    assert client.get(f"{API}/overlays").json() == []
+
+    family = "buy_and_hold:custom-x"
+    assert client.get(f"{API}/trials/{family}").json() == {
+        "family": family,
+        "trial_count": 0,
+        "next_trial": 1,
+    }
+    hold = start_run(client, strategy="buy_and_hold")
+    sma = start_run(client)
+    fam = client.get(f"{API}/runs/{hold}").json()["assumptions"]["research_family"]
+    assert client.get(f"{API}/trials/{fam}").json()["next_trial"] == 2
+
+    by_sharpe = client.get(f"{API}/runs", params={"sort": "sharpe"}).json()["items"]
+    sharpes = [r["sharpe"] for r in by_sharpe]
+    assert sharpes == sorted(sharpes, reverse=True)
+    assert {r["run_id"] for r in by_sharpe} == {hold, sma}
+    assert client.get(f"{API}/runs", params={"sort": "nope"}).status_code == 422
+
+
+def test_symbol_chart_rescales_indicators_across_a_split(client: TestClient) -> None:
+    run_id = start_run(client, params={"fast": 2, "slow": 3})
+    chart = client.get(f"{API}/runs/{run_id}/symbols/FAKEA").json()
+    fast = next(i for i in chart["indicators"] if i["name"] == "sma_fast")
+    # Before the 2020 split the strategy saw 4x higher prices; on the chart's
+    # end-adjusted scale the short average must stay close to the candle close.
+    for candle, value in zip(chart["candles"], fast["values"], strict=True):
+        if value is not None and candle["session"] < "2020-08-31":
+            assert value == pytest.approx(candle["close"], rel=0.1)

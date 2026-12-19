@@ -46,7 +46,7 @@ function mockFetchOk() {
       if (url.startsWith('/api/v1/universes')) return json([])
       if (url.startsWith('/api/v1/data/symbols')) return json({ universe: null, latest_session: null, items: [] })
       if (url.startsWith('/api/v1/jobs')) return json([])
-      if (url.startsWith('/api/v1/runs')) return json({ total: 0, items: [] })
+      if (url === '/api/v1/runs' || url.startsWith('/api/v1/runs?')) return json({ total: 0, items: [] })
       return json({ title: 'Not Found', status: 404 }, 404)
     }),
   )
@@ -73,15 +73,16 @@ describe('app shell', () => {
   it.each(NAV_SECTIONS.flatMap((s) => s.items))('navigates to $label from the sidebar', async (item) => {
     const user = userEvent.setup()
     const router = renderApp(item.to === '/' ? '/lab' : '/')
-    const nav = screen.getByRole('navigation', { name: 'Main' })
+    const nav = await screen.findByRole('navigation', { name: 'Main' })
     await user.click(within(nav).getByRole('link', { name: item.label }))
+    // Research pages are lazy chunks (echarts is large to load in jsdom).
+    expect(await screen.findByRole('heading', { level: 1, name: item.label }, { timeout: 10_000 })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe(item.to)
-    expect(await screen.findByRole('heading', { level: 1, name: item.label })).toBeInTheDocument()
   })
 
   it('renders run detail and not-found routes', async () => {
     renderApp('/runs/42')
-    expect(await screen.findByText('Run 42 not found')).toBeInTheDocument()
+    expect(await screen.findByText('Run not found')).toBeInTheDocument()
   })
 
   it('shows a designed not-found page for unknown paths', async () => {

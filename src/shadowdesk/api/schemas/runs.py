@@ -116,6 +116,9 @@ class RunDetail(RunRecord):
     metric_definitions: dict[str, str] = Field(
         description="Formula and plain-language meaning of each metric (UI tooltips)."
     )
+    data_changed: bool = Field(
+        description="The stored data differ from the run's snapshot: a re-run would differ."
+    )
 
 
 class RunPage(BaseModel):
@@ -195,3 +198,136 @@ class LedgerPage(BaseModel):
 
     total: int = Field(description="Journal entries in the run.")
     entries: list[JournalEntryOut]
+
+
+class PeriodReturnOut(BaseModel):
+    year: int
+    month: int | None = Field(description="1-12, or null for a whole year.")
+    value: float = Field(description="Compounded return of the period (0.01 = 1 %).")
+    sessions: int
+
+
+class RunAnalytics(BaseModel):
+    """Series for the Run detail overview, one value per session where listed."""
+
+    sessions: list[dt.date]
+    monthly: list[PeriodReturnOut]
+    yearly: list[PeriodReturnOut]
+    rolling_window: int = Field(description="Sessions in the rolling window (252 = one year).")
+    rolling_sharpe: list[float | None] = Field(description="Null until a full window exists.")
+    rolling_volatility: list[float | None]
+    gross_exposure: list[float]
+    net_exposure: list[float]
+    cumulative_costs: list[float] = Field(
+        description="Commissions plus slippage paid up to each session, in currency."
+    )
+    cost_share_of_initial: list[float]
+    cost_annual_bps: float | None = Field(
+        description="Frictions per year in basis points of mean equity."
+    )
+
+
+class CandleOut(BaseModel):
+    session: dt.date
+    open: float | None
+    high: float | None
+    low: float | None
+    close: float | None
+    volume: int | None
+
+
+class TradeMarker(BaseModel):
+    session: dt.date
+    side: str
+    quantity: float
+    fill_price: float
+    reason: str
+
+
+class IndicatorSeries(BaseModel):
+    name: str
+    pane: str = Field(description="'price' when on the price scale, else 'separate'.")
+    values: list[float | None] = Field(description="Aligned on the candles' sessions.")
+
+
+class SymbolChart(BaseModel):
+    """One symbol over the run: candles on the run's basis, trades and signal values."""
+
+    symbol: str
+    price_basis: PriceBasis
+    candles: list[CandleOut]
+    trades: list[TradeMarker]
+    indicators: list[IndicatorSeries]
+    weights: list[float | None] = Field(description="Target weight decided at each session.")
+    data_changed: bool = Field(
+        description="The stored data differ from the run's snapshot: candles may not match."
+    )
+
+
+class CompareRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    run_ids: list[str] = Field(min_length=2, max_length=6)
+
+
+class CompareRun(BaseModel):
+    run_id: str
+    label: str
+    strategy: str
+    first_session: dt.date
+    last_session: dt.date
+    assumptions: dict[str, Any]
+
+
+class MetricRow(BaseModel):
+    key: str
+    direction: str = Field(description="'higher', 'lower' or 'neutral': which value is best.")
+    values: list[float | None] = Field(description="One per run, in request order.")
+
+
+class CompareResult(BaseModel):
+    """2-6 runs aligned on their common sessions."""
+
+    runs: list[CompareRun]
+    sessions: list[dt.date] = Field(description="Sessions common to every run.")
+    equity: list[list[float]] = Field(
+        description="Per run: equity / equity on the first common session."
+    )
+    drawdown: list[list[float]] = Field(description="Per run: drawdown of the rebased curve.")
+    metrics: list[MetricRow] = Field(description="Full-run metrics of each run.")
+    correlation: list[list[float | None]] = Field(
+        description="Correlation of daily returns over the common sessions."
+    )
+    differences: list[str] = Field(description="Assumptions that differ between the runs.")
+
+
+class EngineOption(BaseModel):
+    name: str
+    label: str
+    available: bool
+    note: str | None = None
+
+
+class RunDefaults(BaseModel):
+    """What the Lab needs to build a run form."""
+
+    execution_schema: dict[str, Any] = Field(description="JSON Schema of the execution model.")
+    execution: dict[str, Any] = Field(description="Configured execution defaults.")
+    initial_capital: float
+    benchmark: str | None
+    engines: list[EngineOption]
+
+
+class TrialsOut(BaseModel):
+    """Trial registry of one research family."""
+
+    family: str
+    trial_count: int = Field(description="Runs already stored in this family.")
+    next_trial: int = Field(description="Trial number the next run in this family will get.")
+
+
+class OverlayOut(BaseModel):
+    id: str
+    name: str
+    summary: str
+    params_schema: dict[str, Any]

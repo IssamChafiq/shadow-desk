@@ -7,7 +7,13 @@ const dateTime = new Intl.DateTimeFormat(undefined, {
   hour: '2-digit',
   minute: '2-digit',
 })
-const integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
+/**
+ * One numeric locale everywhere: figures in tables, strips and chart
+ * tooltips must read the same, with a dot as the decimal separator.
+ */
+export const NUMBER_LOCALE = 'en-US'
+
+const integer = new Intl.NumberFormat(NUMBER_LOCALE, { maximumFractionDigits: 0 })
 
 /** Session dates are shown as stored (YYYY-MM-DD): no timezone shift is ever applied. */
 export function formatSession(value: string | null | undefined): string {
@@ -34,4 +40,37 @@ export function parseSymbols(text: string): string[] {
     if (symbol) seen.add(symbol)
   }
   return [...seen]
+}
+
+const number2 = new Intl.NumberFormat(NUMBER_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const money = new Intl.NumberFormat(NUMBER_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** A fraction as a percentage: 0.1234 -> "12.34 %". Ratios always show their unit. */
+export function formatPercent(value: number | null | undefined, digits = 2): string {
+  if (value == null || !Number.isFinite(value)) return '—'
+  return `${(value * 100).toFixed(digits)} %`
+}
+
+/** Signed percentage for returns: "+3.10 %" / "−2.00 %". */
+export function formatSignedPercent(value: number | null | undefined, digits = 2): string {
+  if (value == null || !Number.isFinite(value)) return '—'
+  const text = `${Math.abs(value * 100).toFixed(digits)} %`
+  return value > 0 ? `+${text}` : value < 0 ? `−${text}` : text
+}
+
+/** A dimensionless ratio (Sharpe, beta): two decimals, no unit. */
+export function formatRatio(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '—'
+  return number2.format(value)
+}
+
+/** Money in the account currency, two decimals. */
+export function formatMoney(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '—'
+  return money.format(value)
+}
+
+export function formatNumber(value: number | null | undefined, digits = 2): string {
+  if (value == null || !Number.isFinite(value)) return '—'
+  return value.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: digits })
 }

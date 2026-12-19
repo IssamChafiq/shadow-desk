@@ -417,6 +417,26 @@ class RunService:
             )
         )
 
+    def snapshot_changed(self, record: RunRecord) -> bool:
+        """True when the stored data a run read has changed since it ran.
+
+        Recomputes the snapshot hash over the same symbols and window. A changed
+        hash means re-running the same config would not reproduce the result:
+        the data were revised or re-ingested underneath it.
+        """
+        symbols = list(record.symbols)
+        if record.benchmark is not None:
+            symbols.append(record.benchmark.symbol)
+        calendar = calendar_for_symbol(record.symbols[0])
+        start = record.first_session
+        if record.warmup_sessions > 0:
+            try:
+                start = previous_session(calendar, record.first_session, record.warmup_sessions)
+            except ValueError:
+                start = sessions_in_range(calendar, dt.date(1990, 1, 2), record.first_session)[0]
+        current = self.data.store.snapshot_hash(symbols, start, record.last_session)
+        return current != record.data_snapshot_hash
+
     # ------------------------------------------------------------- job
 
     def run_job(self, config: RunConfig, ctx: ProgressSink) -> dict[str, Any]:

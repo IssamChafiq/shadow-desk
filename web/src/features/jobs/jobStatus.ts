@@ -32,5 +32,7 @@ export function invalidateAfterJob(queryClient: QueryClient, job: Pick<JobRecord
   }
   if (job.kind === 'backtest') {
     void queryClient.invalidateQueries({ queryKey: getListRunsQueryKey() })
+    // A new run is a new trial in its family: refresh every family count.
+    void queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/api/v1/trials/') })
   }
 }

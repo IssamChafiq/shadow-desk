@@ -22,6 +22,8 @@ export interface RunDetail {
   config_hash: string;
   costs: CostTotals;
   created_at: string;
+  /** The stored data differ from the run's snapshot: a re-run would differ. */
+  data_changed: boolean;
   data_snapshot_hash: string;
   duration_s: number;
   excluded: ExcludedSymbol[];

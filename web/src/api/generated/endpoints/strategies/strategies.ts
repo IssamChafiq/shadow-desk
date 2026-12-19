@@ -20,6 +20,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  OverlayOut,
   ProblemDetail,
   StrategyOut
 } from '../../model';
@@ -42,6 +43,161 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export type listOverlaysResponse200 = {
+  data: OverlayOut[]
+  status: 200
+}
+
+export type listOverlaysResponse404 = {
+  data: ProblemDetail
+  status: 404
+}
+
+export type listOverlaysResponse409 = {
+  data: ProblemDetail
+  status: 409
+}
+
+export type listOverlaysResponse422 = {
+  data: ProblemDetail
+  status: 422
+}
+
+export type listOverlaysResponse500 = {
+  data: ProblemDetail
+  status: 500
+}
+
+export type listOverlaysResponseSuccess = (listOverlaysResponse200) & {
+  headers: Headers;
+};
+export type listOverlaysResponseError = (listOverlaysResponse404 | listOverlaysResponse409 | listOverlaysResponse422 | listOverlaysResponse500) & {
+  headers: Headers;
+};
+
+export type listOverlaysResponse = (listOverlaysResponseSuccess | listOverlaysResponseError)
+
+export const getListOverlaysUrl = () => {
+
+
+
+
+  return `/api/v1/overlays`
+}
+
+/**
+ * Overlay metadata and parameter schemas.
+ * @summary List Overlays
+ */
+export const listOverlays = async ( options?: RequestInit): Promise<listOverlaysResponse> => {
+
+  const res = await fetch(getListOverlaysUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listOverlaysResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listOverlaysResponse
+}
+
+
+
+
+
+export const getListOverlaysQueryKey = () => {
+    const queryKey = [
+    `/api/v1/overlays`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listOverlays>>, ProblemDetail>;
+    }
+
+
+export const getListOverlaysQueryOptions = <TData = Awaited<ReturnType<typeof listOverlays>>, TError = ProblemDetail>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOverlays>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListOverlaysQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOverlays>>> = ({ signal }) => listOverlays({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listOverlays>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOverlays>>, TError> }
+}
+
+export type ListOverlaysQueryResult = NonNullable<Awaited<ReturnType<typeof listOverlays>>>
+export type ListOverlaysQueryError = ProblemDetail
+
+
+/**
+ * Overlay metadata and parameter schemas.
+ * @summary List Overlays
+ */
+export function useListOverlays<TData = Awaited<ReturnType<typeof listOverlays>>, TError = ProblemDetail>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOverlays>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listOverlays>>,
+          TError,
+          Awaited<ReturnType<typeof listOverlays>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOverlays>>, TError> }
+/**
+ * Overlay metadata and parameter schemas.
+ * @summary List Overlays
+ */
+export function useListOverlays<TData = Awaited<ReturnType<typeof listOverlays>>, TError = ProblemDetail>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOverlays>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listOverlays>>,
+          TError,
+          Awaited<ReturnType<typeof listOverlays>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOverlays>>, TError> }
+/**
+ * Overlay metadata and parameter schemas.
+ * @summary List Overlays
+ */
+export function useListOverlays<TData = Awaited<ReturnType<typeof listOverlays>>, TError = ProblemDetail>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOverlays>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOverlays>>, TError> }
+/**
+ * Overlay metadata and parameter schemas.
+ * @summary List Overlays
+ */
+export function useListOverlays<TData = Awaited<ReturnType<typeof listOverlays>>, TError = ProblemDetail>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOverlays>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOverlays>>, TError> } {
+
+  const queryOptions = getListOverlaysQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listOverlays>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
 
 export type listStrategiesResponse200 = {
   data: StrategyOut[]

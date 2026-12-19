@@ -30,21 +30,81 @@ class ExecutionConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    fill_timing: FillTiming = FillTiming.NEXT_OPEN
-    rebalance_band: float = Field(default=0.02, ge=0, le=1)
+    fill_timing: FillTiming = Field(
+        default=FillTiming.NEXT_OPEN,
+        title="Fill timing",
+        description="next_open: decide at the close, fill at the next open (honest). "
+        "same_close: fill at the decision close (optimistic).",
+    )
+    rebalance_band: float = Field(
+        default=0.02,
+        ge=0,
+        le=1,
+        title="Rebalance band",
+        description="Skip trades smaller than this weight change (0.02 = 2 % of equity).",
+    )
     """Skip a trade when ``|target weight - current weight|`` is below this. A target of
     exactly zero (a full exit) is always executed."""
-    fractional_shares: bool = False
-    commission_bps: float = Field(default=5.0, ge=0, le=500)
-    commission_min: float = Field(default=1.0, ge=0)
+    fractional_shares: bool = Field(
+        default=False,
+        title="Fractional shares",
+        description="Allow buying fractions of a share.",
+    )
+    commission_bps: float = Field(
+        default=5.0,
+        ge=0,
+        le=500,
+        title="Commission (bps)",
+        description="Commission as basis points of the traded value (5 = 0.05 %).",
+    )
+    commission_min: float = Field(
+        default=1.0,
+        ge=0,
+        title="Minimum commission",
+        description="Floor per order, in the account currency.",
+    )
     """Minimum commission per order, in the account currency."""
-    half_spread_bps: float = Field(default=2.0, ge=0, le=500)
-    impact_k: float = Field(default=0.0, ge=0, le=10)
-    allow_short: bool = False
-    borrow_cost_bps_per_year: float = Field(default=50.0, ge=0, le=10_000)
-    cash_rate_annual: float = Field(default=0.0, ge=0, le=0.25)
+    half_spread_bps: float = Field(
+        default=2.0,
+        ge=0,
+        le=500,
+        title="Half spread (bps)",
+        description="Paid on every trade: buys lift the offer, sells hit the bid.",
+    )
+    impact_k: float = Field(
+        default=0.0,
+        ge=0,
+        le=10,
+        title="Market impact k",
+        description="Extra slippage of k x daily volatility x sqrt(participation).",
+    )
+    allow_short: bool = Field(
+        default=False,
+        title="Allow shorting",
+        description="Let negative target weights open short positions.",
+    )
+    borrow_cost_bps_per_year: float = Field(
+        default=50.0,
+        ge=0,
+        le=10_000,
+        title="Borrow cost (bps per year)",
+        description="Yearly fee on the value of short positions.",
+    )
+    cash_rate_annual: float = Field(
+        default=0.0,
+        ge=0,
+        le=0.25,
+        title="Cash rate (annual)",
+        description="Interest on positive cash, also the Sharpe risk-free rate (0.04 = 4 %).",
+    )
     """Interest earned on positive cash (the risk-free rate). Off by default."""
-    gross_cap: float = Field(default=1.0, gt=0, le=1.0)
+    gross_cap: float = Field(
+        default=1.0,
+        gt=0,
+        le=1.0,
+        title="Gross exposure cap",
+        description="Maximum sum of |weights|; larger targets are scaled down.",
+    )
     """Maximum gross exposure (sum of |weights|). Leverage up to 2.0 arrives with the
     vol-target overlay; until then targets above the cap are scaled down."""
 

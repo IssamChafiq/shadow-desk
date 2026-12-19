@@ -11,28 +11,50 @@ from pydantic import ValidationError
 
 from shadowdesk.analytics.drawdowns import drawdown_series
 from shadowdesk.analytics.metrics import METRIC_DEFINITIONS
+from shadowdesk.analytics.periodic import ROLLING_WINDOW
 from shadowdesk.api.deps import JobQueueDep, RunServiceDep
 from shadowdesk.api.schemas.data import JobAccepted
 from shadowdesk.api.schemas.runs import (
+    CandleOut,
+    CompareRequest,
+    CompareResult,
+    CompareRun,
     DrawdownSeries,
+    EngineOption,
     EquitySeries,
+    IndicatorSeries,
     JournalEntryOut,
     LedgerPage,
+    MetricRow,
+    PeriodReturnOut,
     PositionOut,
     PositionsOn,
     PostingOut,
+    RunAnalytics,
+    RunDefaults,
     RunDetail,
     RunPage,
     RunRequest,
     RunSummary,
+    SymbolChart,
+    TradeMarker,
     TradeOut,
 )
 from shadowdesk.core.config import RunConfig
 from shadowdesk.core.execution import ExecutionConfig
+from shadowdesk.data.symbols import InvalidSymbolError, normalize_symbol
 from shadowdesk.jobs.handlers import BACKTEST, LANES
 from shadowdesk.runs.models import RunRecord
 from shadowdesk.runs.service import RunSetupError
-from shadowdesk.runs.store import RunNotFoundError
+from shadowdesk.runs.store import RunNotFoundError, RunSort
+from shadowdesk.runs.views import (
+    METRIC_DIRECTIONS,
+    NoOverlapError,
+    analytics_view,
+    compare_view,
+    indicator_series,
+    run_label,
+)
 
 router = APIRouter(prefix="/runs", tags=["runs"])
 
@@ -99,16 +121,95 @@ def list_runs(
     family: Annotated[str | None, Query(description="Research family (strategy:universe).")] = None,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    sort: Annotated[
+        RunSort, Query(description="created_at: newest first; sharpe: best first.")
+    ] = RunSort.CREATED_AT,
 ) -> RunPage:
-    """Stored runs, most recent first."""
+    """Stored runs, most recent first unless ``sort`` says otherwise."""
     store = service.store
     return RunPage(
         total=store.count(strategy=strategy, family=family),
         items=[
             RunSummary.of(r)
-            for r in store.list(strategy=strategy, family=family, limit=limit, offset=offset)
+            for r in store.list(
+                strategy=strategy, family=family, limit=limit, offset=offset, sort=sort
+            )
         ],
     )
+
+
+@router.get("/defaults", operation_id="getRunDefaults")
+def get_run_defaults(service: RunServiceDep) -> RunDefaults:
+    """Execution schema and configured defaults, capital, benchmark and engines (Lab form)."""
+    return RunDefaults(
+        execution_schema=ExecutionConfig.model_json_schema(),
+        execution=service.default_execution().model_dump(mode="json"),
+        initial_capital=RunRequest.model_fields["initial_capital"].default,
+        benchmark=RunRequest.model_fields["benchmark"].default,
+        engines=[
+            EngineOption(name="reference", label="Reference", available=True),
+            EngineOption(
+                name="backtrader",
+                label="Backtrader",
+                available=False,
+                note="Not available yet",
+            ),
+            EngineOption(
+                name="nautilus",
+                label="NautilusTrader",
+                available=False,
+                note="Not available yet",
+            ),
+        ],
+    )
+
+
+@router.post("/compare", operation_id="compareRuns")
+def compare_runs(request: CompareRequest, service: RunServiceDep) -> CompareResult:
+    """2-6 runs aligned on their common sessions: curves, metrics, correlations, differences."""
+    if len(set(request.run_ids)) != len(request.run_ids):
+        raise _invalid(
+            [{"loc": ("body", "run_ids"), "msg": "run ids must be unique", "type": "value_error"}]
+        )
+    records = [_load(service, run_id) for run_id in request.run_ids]
+    equities = [service.store.table(r.run_id, "equity") for r in records]
+    try:
+        view = compare_view(records, equities)
+    except NoOverlapError as exc:
+        raise _invalid(
+            [{"loc": ("body", "run_ids"), "msg": str(exc), "type": "value_error"}]
+        ) from exc
+    return CompareResult(
+        runs=[
+            CompareRun(
+                run_id=r.run_id,
+                label=run_label(r),
+                strategy=r.config.strategy,
+                first_session=r.first_session,
+                last_session=r.last_session,
+                assumptions=r.assumptions.model_dump(mode="json"),
+            )
+            for r in records
+        ],
+        sessions=view.sessions,
+        equity=view.equity,
+        drawdown=view.drawdown,
+        metrics=[
+            MetricRow(
+                key=key,
+                direction=direction,
+                values=[_metric(r, key) for r in records],
+            )
+            for key, direction in METRIC_DIRECTIONS.items()
+        ],
+        correlation=view.correlation,
+        differences=view.differences,
+    )
+
+
+def _metric(record: RunRecord, key: str) -> float | None:
+    value = getattr(record.metrics, key)
+    return None if value is None else float(value)
 
 
 def _load(service: RunServiceDep, run_id: str) -> RunRecord:
@@ -128,7 +229,11 @@ def get_run(run_id: str, service: RunServiceDep) -> RunDetail:
     """Config, assumptions, metrics, benchmark, costs and warnings of one run."""
     record = _load(service, run_id)
     return RunDetail.model_validate(
-        {**record.model_dump(), "metric_definitions": METRIC_DEFINITIONS}
+        {
+            **record.model_dump(),
+            "metric_definitions": METRIC_DEFINITIONS,
+            "data_changed": service.snapshot_changed(record),
+        }
     )
 
 
@@ -234,3 +339,81 @@ def get_run_ledger(
             )
         )
     return LedgerPage(total=ids.len(), entries=entries)
+
+
+@router.get("/{run_id}/analytics", operation_id="getRunAnalytics")
+def get_run_analytics(run_id: str, service: RunServiceDep) -> RunAnalytics:
+    """Monthly and yearly returns, rolling one-year Sharpe and volatility, exposure, cost drag."""
+    record = _load(service, run_id)
+    view = analytics_view(
+        record, service.store.table(run_id, "equity"), service.store.table(run_id, "fills")
+    )
+    return RunAnalytics(
+        sessions=view.sessions,
+        monthly=[PeriodReturnOut.model_validate(p, from_attributes=True) for p in view.monthly],
+        yearly=[PeriodReturnOut.model_validate(p, from_attributes=True) for p in view.yearly],
+        rolling_window=ROLLING_WINDOW,
+        rolling_sharpe=view.rolling_sharpe,
+        rolling_volatility=view.rolling_volatility,
+        gross_exposure=view.gross_exposure,
+        net_exposure=view.net_exposure,
+        cumulative_costs=view.cumulative_costs,
+        cost_share_of_initial=view.cost_share_of_initial,
+        cost_annual_bps=view.cost_annual_bps,
+    )
+
+
+@router.get("/{run_id}/symbols/{symbol}", operation_id="getRunSymbolChart")
+def get_run_symbol_chart(run_id: str, symbol: str, service: RunServiceDep) -> SymbolChart:
+    """Candles of one symbol over the run, with its trades and the strategy's signal values.
+
+    Candles use the run's price basis. ``adjusted`` candles are adjusted as of
+    the run's last session; fills were priced point in time, so a fill price can
+    sit off the candle when a dividend came later.
+    """
+    record = _load(service, run_id)
+    try:
+        sym = normalize_symbol(symbol)
+    except InvalidSymbolError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    if sym not in record.symbols:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"{sym} is not in run {run_id}")
+    try:
+        bars = service.data.store.get_bars(
+            sym,
+            start=record.first_session,
+            end=record.last_session,
+            basis=record.assumptions.price_basis,
+        ).bars
+    except KeyError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no stored bars for {sym}") from exc
+    candles = [
+        CandleOut(
+            session=row["session_date"],
+            open=row["open"],
+            high=row["high"],
+            low=row["low"],
+            close=row["close"],
+            volume=row["volume"],
+        )
+        for row in bars.select("session_date", "open", "high", "low", "close", "volume").to_dicts()
+    ]
+    sessions = [c.session for c in candles]
+    indicators, weights = indicator_series(
+        service.store.table(run_id, "targets"), sym, sessions, [c.close for c in candles]
+    )
+    fills = service.store.table(run_id, "fills").filter(pl.col("symbol") == sym)
+    return SymbolChart(
+        symbol=sym,
+        price_basis=record.assumptions.price_basis,
+        candles=candles,
+        trades=[
+            TradeMarker.model_validate(row)
+            for row in fills.select(
+                "session", "side", "quantity", "fill_price", "reason"
+            ).to_dicts()
+        ],
+        indicators=[IndicatorSeries(name=i.name, pane=i.pane, values=i.values) for i in indicators],
+        weights=weights,
+        data_changed=service.snapshot_changed(record),
+    )

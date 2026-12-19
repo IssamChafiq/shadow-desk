@@ -1,0 +1,201 @@
+import { QueryClient } from '@tanstack/react-query'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { AppProviders } from '@/AppProviders'
+import { routes } from '@/routes'
+
+// Synthetic fixtures (FAKE* symbols): never real market data.
+const STRATEGIES = [
+  {
+    id: 'sma_cross',
+    name: 'SMA cross',
+    family: 'trend',
+    summary: 'Long when the fast average is above the slow one.',
+    rationale_md: 'Trends persist.\n\nSecond paragraph.',
+    references: [{ authors: 'Brock et al.', year: 1992, title: 'Simple technical trading rules', link: null }],
+    data_requirements: ['close'],
+    default_universe: 'fake_universe',
+    can_short: false,
+    params_schema: {
+      properties: {
+        fast: { default: 50, description: 'Fast average (sessions)', maximum: 250, minimum: 2, title: 'Fast', type: 'integer' },
+        slow: { default: 200, description: 'Slow average (sessions)', maximum: 500, minimum: 3, title: 'Slow', type: 'integer' },
+      },
+      type: 'object',
+    },
+    default_params: { fast: 50, slow: 200 },
+  },
+  {
+    id: 'buy_and_hold',
+    name: 'Buy and hold',
+    family: 'allocation',
+    summary: 'Equal weight, held.',
+    rationale_md: 'Markets go up.',
+    references: [],
+    data_requirements: ['close'],
+    default_universe: 'fake_universe',
+    can_short: false,
+    params_schema: { properties: {}, type: 'object' },
+    default_params: {},
+  },
+]
+
+const DEFAULTS = {
+  execution_schema: {
+    $defs: { FillTiming: { enum: ['next_open', 'same_close'], title: 'FillTiming', type: 'string' } },
+    properties: {
+      fill_timing: { $ref: '#/$defs/FillTiming', default: 'next_open', title: 'Fill timing' },
+      commission_bps: { default: 5, minimum: 0, maximum: 500, title: 'Commission (bps)', type: 'number' },
+      commission_min: { default: 1, minimum: 0, title: 'Minimum commission', type: 'number' },
+      half_spread_bps: { default: 2, minimum: 0, maximum: 500, title: 'Half spread (bps)', type: 'number' },
+      impact_k: { default: 0, minimum: 0, maximum: 10, title: 'Market impact k', type: 'number' },
+      allow_short: { default: false, title: 'Allow shorting', type: 'boolean' },
+    },
+    type: 'object',
+  },
+  execution: { fill_timing: 'next_open', commission_bps: 5, commission_min: 1, half_spread_bps: 2, impact_k: 0, allow_short: false },
+  initial_capital: 100000,
+  benchmark: 'FAKEB',
+  engines: [
+    { name: 'reference', label: 'Reference', available: true, note: null },
+    { name: 'backtrader', label: 'Backtrader', available: false, note: 'Not available yet' },
+  ],
+}
+
+const UNIVERSES = [
+  { name: 'fake_universe', version: 1, versions: [1], kind: 'etf', description: '', symbols: ['FAKEA', 'FAKEB'], pairs: [], selection_date: null, created: '2026-12-18', source: 'builtin', notes: '', survivorship_warning: null },
+]
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+let fetchMock: ReturnType<typeof vi.fn<FetchFn>>
+let runResponse: () => Response
+
+beforeEach(() => {
+  sessionStorage.clear()
+  runResponse = () => json({ job_id: 'job9', state: 'queued' }, 202)
+  fetchMock = vi.fn<FetchFn>(async (input, init) => {
+    const url = String(input)
+    const method = init?.method ?? 'GET'
+    if (url.startsWith('/api/v1/health')) return json({ status: 'ok', app_version: '0', python_version: '3.12', git_commit: null, paper_only: true, latest_session: '2026-12-17', worker_online: true, queued_jobs: 0, running_jobs: 0 })
+    if (url === '/api/v1/strategies') return json(STRATEGIES)
+    if (url === '/api/v1/overlays') return json([])
+    if (url === '/api/v1/runs/defaults') return json(DEFAULTS)
+    if (url === '/api/v1/universes') return json(UNIVERSES)
+    if (url.startsWith('/api/v1/data/symbols')) return json({ universe: { name: 'fake_universe', version: 1 }, latest_session: '2026-12-17', items: [] })
+    if (url.startsWith('/api/v1/data/quality')) return json({ counts: { ok: 0, warn: 0, error: 0 }, reports: [] })
+    if (url.startsWith('/api/v1/trials/')) return json({ family: decodeURIComponent(url.split('/trials/')[1]!), trial_count: 3, next_trial: 4 })
+    if (url === '/api/v1/runs' && method === 'POST') return runResponse()
+    if (url.startsWith('/api/v1/runs?')) return json({ total: 0, items: [] })
+    if (url.startsWith('/api/v1/jobs/job9')) return json({ id: 'job9', kind: 'backtest', lane: 'backtest', title: 'Backtest sma_cross on fake_universe v1', state: 'running', progress: 0.4, created_at: '2026-12-18T22:00:00Z', started_at: '2026-12-18T22:00:00Z', finished_at: null, cancel_requested: false, events: [], result: null, error: null })
+    return json({ title: 'Not Found', status: 404 }, 404)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  vi.stubGlobal('EventSource', undefined)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function renderLab(path = '/lab') {
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <AppProviders client={client}>
+      <RouterProvider router={router} />
+    </AppProviders>,
+  )
+}
+
+function posted(): Record<string, unknown> {
+  const call = fetchMock.mock.calls.find(([url, init]) => String(url) === '/api/v1/runs' && init?.method === 'POST')
+  return JSON.parse(String(call?.[1]?.body)) as Record<string, unknown>
+}
+
+describe('Lab page', () => {
+  it('generates the parameter and cost forms from the schemas, with defaults', async () => {
+    renderLab()
+    expect(await screen.findByLabelText('Fast')).toHaveValue(50)
+    expect(screen.getByLabelText('Slow')).toHaveValue(200)
+    expect(screen.getByText(/Range 2 – 250/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Commission (bps)')).toHaveValue(5)
+    expect(screen.getByLabelText('Allow shorting')).not.toBeChecked()
+    expect(await screen.findByText('trial #4')).toBeInTheDocument()
+    expect(screen.getByText(/sma_cross:fake_universe/)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Backtrader/ })).toBeDisabled()
+    expect(screen.getByText(/Not available yet/)).toBeInTheDocument()
+  })
+
+  it('validates against the schema bounds before submitting', async () => {
+    const user = userEvent.setup()
+    renderLab()
+    const fast = await screen.findByLabelText('Fast')
+    await user.clear(fast)
+    await user.type(fast, '1')
+    await user.click(screen.getByRole('button', { name: /Run backtest/ }))
+    expect(await screen.findByText('Must be at least 2')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url) === '/api/v1/runs' && init?.method === 'POST')).toBe(false)
+  })
+
+  it('submits the run request and follows the job', async () => {
+    const user = userEvent.setup()
+    renderLab()
+    const fast = await screen.findByLabelText('Fast')
+    await user.clear(fast)
+    await user.type(fast, '20')
+    await user.click(screen.getByRole('button', { name: /Run backtest/ }))
+    expect(await screen.findByLabelText(/Job Backtest sma_cross/)).toBeInTheDocument()
+    const body = posted()
+    expect(body).toMatchObject({
+      strategy: 'sma_cross',
+      params: { fast: 20, slow: 200 },
+      universe: 'fake_universe',
+      symbols: null,
+      start: '2016-12-17',
+      end: '2026-12-17',
+      initial_capital: 100000,
+      benchmark: 'FAKEB',
+      price_basis: 'adjusted',
+      seed: 0,
+    })
+    expect(body.execution).toMatchObject({ commission_bps: 5, fill_timing: 'next_open' })
+    expect(sessionStorage.getItem('shadowdesk.lab.job')).toBe('job9')
+  })
+
+  it('maps server validation errors onto the fields', async () => {
+    runResponse = () =>
+      json(
+        {
+          type: 'about:blank',
+          title: 'Validation failed',
+          status: 422,
+          errors: [
+            { loc: ['body', 'params', 'slow'], msg: 'slow must exceed fast', type: 'value_error' },
+            { loc: ['body', 'symbols'], msg: 'no symbol has usable data: ingest them first', type: 'value_error' },
+          ],
+        },
+        422,
+      )
+    const user = userEvent.setup()
+    renderLab()
+    await user.click(await screen.findByRole('button', { name: /Run backtest/ }))
+    expect(await screen.findByText('slow must exceed fast')).toBeInTheDocument()
+    expect(screen.getByText('no symbol has usable data: ingest them first')).toBeInTheDocument()
+  })
+
+  it('switching strategy resets its parameters', async () => {
+    const user = userEvent.setup()
+    renderLab()
+    await screen.findByLabelText('Fast')
+    await user.click(screen.getByLabelText('Strategy'))
+    await user.click(await screen.findByRole('option', { name: 'Buy and hold' }))
+    expect(await screen.findByText('This strategy has no parameters.')).toBeInTheDocument()
+    expect(within(screen.getByRole('main')).queryByLabelText('Fast')).not.toBeInTheDocument()
+  })
+})

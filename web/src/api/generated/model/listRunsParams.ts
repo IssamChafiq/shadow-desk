@@ -4,6 +4,7 @@
  * Shadow Desk API
  * OpenAPI spec version: 0.1.0
  */
+import type { RunSort } from './runSort';
 
 export type ListRunsParams = {
   strategy?: string | null;
@@ -16,4 +17,6 @@ export type ListRunsParams = {
   limit?: number;
   /** @minimum 0 */
   offset?: number;
+  /** created_at: newest first; sharpe: best first. */
+  sort?: RunSort;
 };

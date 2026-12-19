@@ -18,6 +18,7 @@ import json
 import math
 import re
 from collections.abc import Mapping
+from enum import StrEnum
 from pathlib import Path
 
 import polars as pl
@@ -39,6 +40,13 @@ TABLES = ("equity", "fills", "orders", "targets", "positions", "actions", "ledge
 
 class RunNotFoundError(KeyError):
     pass
+
+
+class RunSort(StrEnum):
+    """Orders of the run list: newest first, or best Sharpe first (runs without one last)."""
+
+    CREATED_AT = "created_at"
+    SHARPE = "sharpe"
 
 
 @functools.lru_cache(maxsize=256)
@@ -222,13 +230,16 @@ class RunStore:
         family: str | None = None,
         limit: int = 100,
         offset: int = 0,
+        sort: RunSort = RunSort.CREATED_AT,
     ) -> list[RunRecord]:
-        """Stored runs, most recent first."""
+        """Stored runs, most recent first (or by ``sort``)."""
         query = select(RunIndex.run_id).where(RunIndex.status == IndexStatus.COMPLETED)
         if strategy:
             query = query.where(RunIndex.strategy == strategy)
         if family:
             query = query.where(RunIndex.research_family == family)
+        if sort is RunSort.SHARPE:
+            query = query.order_by(RunIndex.sharpe.is_(None), RunIndex.sharpe.desc())
         query = query.order_by(RunIndex.created_at.desc(), literal_column("rowid").desc())
         with self.db.read() as conn:
             ids = list(conn.execute(query.limit(limit).offset(offset)).scalars())
