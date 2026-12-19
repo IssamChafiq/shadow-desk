@@ -28,6 +28,7 @@ from shadowdesk.api.routers import (
     trials,
     universes,
 )
+from shadowdesk.api.routers import settings as settings_router
 from shadowdesk.api.schemas.problem import ProblemDetail
 from shadowdesk.data.ingest import Clock
 from shadowdesk.data.service import ProviderFactory
@@ -194,6 +195,7 @@ def create_app(
     v1.include_router(runs.router)
     v1.include_router(trials.router)
     v1.include_router(overlays.router)
+    v1.include_router(settings_router.router)
     app.include_router(v1)
 
     if web_dist is not None:

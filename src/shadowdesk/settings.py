@@ -11,8 +11,9 @@ import datetime as dt
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -110,6 +111,25 @@ class ScheduleSettings(BaseModel):
     timezone: str = "Europe/Paris"
     us_session_run_time: str = Field(default="23:15", pattern=r"^\d{2}:\d{2}$")
     euronext_session_run_time: str = Field(default="18:30", pattern=r"^\d{2}:\d{2}$")
+
+    @field_validator("us_session_run_time", "euronext_session_run_time")
+    @classmethod
+    def _real_time_of_day(cls, value: str) -> str:
+        """``HH:MM`` must be a real time of day (the pattern alone accepts ``25:99``)."""
+        try:
+            dt.time.fromisoformat(value)
+        except ValueError as exc:
+            raise ValueError("must be a time of day as HH:MM, 00:00 to 23:59") from exc
+        return value
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_zone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (KeyError, ValueError, OSError) as exc:
+            raise ValueError(f"unknown IANA time zone: {value}") from exc
+        return value
 
 
 class WorkerSettings(BaseModel):

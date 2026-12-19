@@ -26,6 +26,7 @@ from shadowdesk.paper.store import PaperStore
 from shadowdesk.runs.service import RunService
 from shadowdesk.runs.store import RunStore
 from shadowdesk.settings import CONFIG_DIR, Settings
+from shadowdesk.settings_service import SettingsService
 
 Clock = Callable[[], dt.datetime]
 
@@ -64,6 +65,7 @@ class Services:
     paper: PaperStore
     paper_sessions: PaperSessionService
     notifier: SessionNotifier
+    settings: SettingsService
 
     def close(self) -> None:
         self.db.dispose()
@@ -81,11 +83,12 @@ def build_services(
     if migrate:
         upgrade(db)
     now = clock or utc_now
+    settings_service = SettingsService(settings, db)
     data = build_data_service(settings, providers=providers, clock=now)
     runs = RunService(
         data=data,
         store=RunStore(settings.paths.results_dir / "runs", db),
-        default_execution=lambda: ExecutionConfig.from_costs(settings.costs),
+        default_execution=lambda: ExecutionConfig.from_costs(settings_service.effective().costs),
         clock=now,
     )
     # Job timestamps and heartbeats always use the wall clock, even under a test clock.
@@ -100,4 +103,5 @@ def build_services(
         notifier=SessionNotifier(
             paper=paper, notifications=NotificationStore(db), market=data.store
         ),
+        settings=settings_service,
     )

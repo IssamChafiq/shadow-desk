@@ -17,6 +17,7 @@ every 30 minutes; after four attempts it is marked failed, with the reason.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -79,12 +80,18 @@ class Scheduler:
         *,
         queue: JobQueue,
         paper: PaperStore,
-        schedule: ScheduleSettings,
+        schedule: ScheduleSettings | Callable[[], ScheduleSettings],
     ) -> None:
         self.queue = queue
         self.paper = paper
-        self.schedule = schedule
+        self._schedule = schedule
         self._started = False
+
+    @property
+    def schedule(self) -> ScheduleSettings:
+        """The schedule now in force (a callable source is re-read, so edits apply live)."""
+        source = self._schedule
+        return source() if callable(source) else source
 
     def tick(self, now: dt.datetime) -> list[Enqueued]:
         """Queue what is due at ``now``; safe to call as often as you like."""

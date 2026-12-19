@@ -10,6 +10,7 @@ from shadowdesk.data.service import DataService
 from shadowdesk.jobs.queue import JobQueue
 from shadowdesk.runs.service import RunService
 from shadowdesk.settings import Settings
+from shadowdesk.settings_service import SettingsService
 
 
 def get_data_service(request: Request) -> DataService:
@@ -28,7 +29,12 @@ def get_app_settings(request: Request) -> Settings:
     return cast(Settings, request.app.state.settings)
 
 
+def get_settings_service(request: Request) -> SettingsService:
+    return cast(SettingsService, request.app.state.services.settings)
+
+
 DataServiceDep = Annotated[DataService, Depends(get_data_service)]
 JobQueueDep = Annotated[JobQueue, Depends(get_job_queue)]
 RunServiceDep = Annotated[RunService, Depends(get_run_service)]
 SettingsDep = Annotated[Settings, Depends(get_app_settings)]
+SettingsServiceDep = Annotated[SettingsService, Depends(get_settings_service)]

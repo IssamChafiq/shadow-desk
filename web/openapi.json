@@ -482,6 +482,50 @@
         "title": "CompareRun",
         "type": "object"
       },
+      "CostDefaults": {
+        "description": "Default trading frictions applied to every run unless overridden.\n\nCosts are what separate a backtest from a fantasy: a strategy that trades\noften can look brilliant before costs and lose money after them.",
+        "properties": {
+          "borrow_cost_bps_per_year": {
+            "default": 50.0,
+            "minimum": 0.0,
+            "title": "Borrow Cost Bps Per Year",
+            "type": "number"
+          },
+          "commission_bps": {
+            "default": 5.0,
+            "minimum": 0.0,
+            "title": "Commission Bps",
+            "type": "number"
+          },
+          "commission_min_usd": {
+            "default": 1.0,
+            "minimum": 0.0,
+            "title": "Commission Min Usd",
+            "type": "number"
+          },
+          "half_spread_bps": {
+            "default": 2.0,
+            "minimum": 0.0,
+            "title": "Half Spread Bps",
+            "type": "number"
+          },
+          "impact_k": {
+            "default": 0.0,
+            "minimum": 0.0,
+            "title": "Impact K",
+            "type": "number"
+          },
+          "rebalance_band": {
+            "default": 0.02,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Rebalance Band",
+            "type": "number"
+          }
+        },
+        "title": "CostDefaults",
+        "type": "object"
+      },
       "CostTotals": {
         "description": "Money paid and received over the run, in the account currency.",
         "properties": {
@@ -1003,6 +1047,22 @@
           }
         },
         "title": "ExecutionOverrides",
+        "type": "object"
+      },
+      "FeatureFlags": {
+        "properties": {
+          "ai": {
+            "default": false,
+            "title": "Ai",
+            "type": "boolean"
+          },
+          "experimental_strategies": {
+            "default": false,
+            "title": "Experimental Strategies",
+            "type": "boolean"
+          }
+        },
+        "title": "FeatureFlags",
         "type": "object"
       },
       "FieldError": {
@@ -3383,6 +3443,108 @@
           "warnings"
         ],
         "title": "RunSummary",
+        "type": "object"
+      },
+      "ScheduleSettings": {
+        "properties": {
+          "euronext_session_run_time": {
+            "default": "18:30",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "title": "Euronext Session Run Time",
+            "type": "string"
+          },
+          "timezone": {
+            "default": "Europe/Paris",
+            "title": "Timezone",
+            "type": "string"
+          },
+          "us_session_run_time": {
+            "default": "23:15",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "title": "Us Session Run Time",
+            "type": "string"
+          }
+        },
+        "title": "ScheduleSettings",
+        "type": "object"
+      },
+      "SettingsResponse": {
+        "description": "Effective settings and where each value comes from.",
+        "properties": {
+          "costs": {
+            "$ref": "#/components/schemas/CostDefaults"
+          },
+          "features": {
+            "$ref": "#/components/schemas/FeatureFlags"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ScheduleSettings"
+          },
+          "sources": {
+            "additionalProperties": {
+              "enum": [
+                "default",
+                "file",
+                "override"
+              ],
+              "type": "string"
+            },
+            "description": "Origin of each value, keyed 'section.field'.",
+            "title": "Sources",
+            "type": "object"
+          }
+        },
+        "required": [
+          "schedule",
+          "costs",
+          "features",
+          "sources"
+        ],
+        "title": "SettingsResponse",
+        "type": "object"
+      },
+      "SettingsUpdate": {
+        "description": "Sections to override; each given section replaces that section's overrides.",
+        "properties": {
+          "costs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CostDefaults"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "features": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeatureFlags"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScheduleSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "SettingsUpdate",
         "type": "object"
       },
       "SleeveSpec": {
@@ -6189,6 +6351,138 @@
         "summary": "Get Run Trades",
         "tags": [
           "runs"
+        ]
+      }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "description": "Effective schedule, cost defaults and flags, with the source of each value.",
+        "operationId": "getSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Settings",
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "description": "Override whole sections; the worker's scheduler picks the change up on its next tick.",
+        "operationId": "updateSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Update Settings",
+        "tags": [
+          "settings"
         ]
       }
     },

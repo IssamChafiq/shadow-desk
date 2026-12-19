@@ -81,7 +81,9 @@ def _run_worker() -> None:
     settings = get_settings()
     configure_logging(settings.paths.logs_dir)
     services = build_services(settings)
-    scheduler = Scheduler(queue=services.queue, paper=services.paper, schedule=settings.schedule)
+    scheduler = Scheduler(
+        queue=services.queue, paper=services.paper, schedule=services.settings.schedule
+    )
     job_worker = process_worker(services.queue, settings.worker, scheduler)
 
     def stop(_signum: int, _frame: object) -> None:
