@@ -281,11 +281,16 @@ class RunService:
         ]
         return setups, config.model_copy(update={"overlays": resolved, "execution": execution})
 
-    def prepare(self, config: RunConfig) -> PreparedRun:
-        """Validate a config against the registry and the stored data; fast, no engine."""
+    def prepare(self, config: RunConfig, *, screen_data: bool = True) -> PreparedRun:
+        """Validate a config against the registry and the stored data; fast, no engine.
+
+        ``screen_data=False`` keeps every requested symbol, whatever is stored: a
+        paper account must hold the same symbols every day, so a symbol whose data
+        are late makes the session wait instead of silently leaving the account.
+        """
         overlays, config = self._overlays(config)
         if config.sleeves:
-            return self._prepare_stack(config, overlays)
+            return self._prepare_stack(config, overlays, screen_data)
         strategy, params, universe, requested = self._resolve(
             config.strategy,
             config.params,
@@ -300,7 +305,7 @@ class RunService:
         # A config resolved to its exact inputs, so the stored hash identifies them.
         config = config.model_copy(update=update)
         calendar = self._calendar(requested, "symbols")
-        symbols, excluded, warnings = self._usable(config, requested)
+        symbols, excluded, warnings = self._select(config, requested, screen_data)
         self._check_needs(config, strategy, params, symbols, "")
         run_strategy: Strategy = strategy
         run_params: BaseModel = params
@@ -322,7 +327,9 @@ class RunService:
             raise RunSetupError(exc.field, exc.message) from exc
         return stacked, StackParams()
 
-    def _prepare_stack(self, config: RunConfig, overlays: list[OverlaySetup]) -> PreparedRun:
+    def _prepare_stack(
+        self, config: RunConfig, overlays: list[OverlaySetup], screen_data: bool = True
+    ) -> PreparedRun:
         resolved: list[tuple[Strategy, BaseModel, UniverseUsed | None, list[str]]] = []
         specs: list[SleeveSpec] = []
         for i, spec in enumerate(config.sleeves or []):
@@ -346,7 +353,7 @@ class RunService:
         config = config.model_copy(update={"sleeves": specs})
         requested = list(dict.fromkeys(s for item in resolved for s in item[3]))
         calendar = self._calendar(requested, "sleeves")
-        symbols, excluded, warnings = self._usable(config, requested)
+        symbols, excluded, warnings = self._select(config, requested, screen_data)
         kept = set(symbols)
         sleeves: list[SleeveSetup] = []
         seen: dict[str, int] = {}
@@ -372,6 +379,13 @@ class RunService:
                 field_name, f"symbols span several calendars ({', '.join(sorted(calendars))})"
             )
         return calendars.pop()
+
+    def _select(
+        self, config: RunConfig, requested: list[str], screen_data: bool
+    ) -> tuple[list[str], list[ExcludedSymbol], list[str]]:
+        if screen_data:
+            return self._usable(config, requested)
+        return list(requested), [], []
 
     def _usable(
         self, config: RunConfig, requested: list[str]
@@ -438,7 +452,7 @@ class RunService:
 
     # ------------------------------------------------------------- execution
 
-    def _panel(
+    def load_panel(
         self, symbols: list[str], calendar: str, first: dt.date, last: dt.date
     ) -> MarketPanel:
         bars: dict[str, pl.DataFrame] = {}
@@ -476,7 +490,7 @@ class RunService:
             f"Loading {len(prepared.symbols)} symbol(s) from {prepared.warmup_start} to {last}",
             0.02,
         )
-        panel = self._panel(prepared.symbols, prepared.calendar, prepared.warmup_start, last)
+        panel = self.load_panel(prepared.symbols, prepared.calendar, prepared.warmup_start, last)
         warnings = list(prepared.warnings)
         warnings += [f"{n.symbol}: {n.message}" for n in panel.notes]
         start_index = panel.session_index(prepared.sessions[0])
@@ -587,7 +601,7 @@ class RunService:
             warnings.append(f"Benchmark {symbol} trades on another calendar: skipped")
             return None
         strategy = get_strategy("buy_and_hold")
-        panel = self._panel(
+        panel = self.load_panel(
             [symbol], prepared.calendar, prepared.sessions[0], prepared.sessions[-1]
         )
         result = ReferenceEngine().run(
