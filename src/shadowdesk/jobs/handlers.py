@@ -11,6 +11,8 @@ from the settings on first use.
 
 from __future__ import annotations
 
+import dataclasses
+import datetime as dt
 import multiprocessing
 import os
 import signal
@@ -23,8 +25,11 @@ import structlog
 
 from shadowdesk.core.config import RunConfig
 from shadowdesk.jobs.context import JobContext
-from shadowdesk.jobs.models import JobCancelledError, JobState, Lane
+from shadowdesk.jobs.models import EventLevel, JobCancelledError, JobState, Lane
 from shadowdesk.log import configure_logging, get_logger
+from shadowdesk.paper.models import AccountState, PaperAccount, SessionStatus
+from shadowdesk.paper.scheduler import PAPER_SESSION, retry_policy
+from shadowdesk.paper.session import PaperSessionError, SessionResult
 from shadowdesk.runs.service import RunSetupError
 from shadowdesk.services import Services, build_services
 from shadowdesk.settings import get_settings
@@ -46,8 +51,127 @@ def _data_refresh(services: Services, payload: dict[str, Any], ctx: JobContext) 
     return services.data.refresh(payload["symbols"], full=bool(payload["full"]), ctx=ctx)
 
 
-HANDLERS: dict[str, Handler] = {BACKTEST: _backtest, DATA_REFRESH: _data_refresh}
-LANES: dict[str, Lane] = {BACKTEST: Lane.COMPUTE, DATA_REFRESH: Lane.DATA}
+_account_locks: dict[str, threading.Lock] = {}
+_account_locks_guard = threading.Lock()
+
+
+def account_lock(account_id: str) -> threading.Lock:
+    """The lock that lets one session of an account run at a time in this process."""
+    with _account_locks_guard:
+        return _account_locks.setdefault(account_id, threading.Lock())
+
+
+def _after_waiting(services: Services, result: SessionResult, now: dt.datetime) -> SessionResult:
+    """Schedule the next look for missing bars, or give up and mark the day failed."""
+    record = services.paper.get_session(result.account_id, result.session_date)
+    attempts = record.attempts if record is not None else 1
+    retry_at = retry_policy(attempts, now)
+    if retry_at is not None:
+        services.paper.upsert_session(
+            result.account_id,
+            result.session_date,
+            SessionStatus.WAITING_FOR_DATA,
+            reason=result.reason,
+            next_retry_at=retry_at,
+        )
+        return result
+    reason = f"gave up after {attempts} attempts; {result.reason or 'bars missing'}"
+    services.paper.upsert_session(
+        result.account_id, result.session_date, SessionStatus.FAILED, reason=reason
+    )
+    return dataclasses.replace(result, status=SessionStatus.FAILED, reason=reason)
+
+
+def _run_today(
+    services: Services, payload: dict[str, Any], ctx: JobContext, accounts: list[PaperAccount]
+) -> dict[str, Any]:
+    sessions = services.paper_sessions
+    target = dt.date.fromisoformat(payload["date"]) if payload.get("date") else None
+    for outcome in sessions.ingest(accounts):
+        if outcome.error:
+            ctx.report(f"ingest {outcome.symbol}: {outcome.error}", level=EventLevel.WARN)
+    summary: dict[str, Any] = {}
+    for index, account in enumerate(accounts):
+        ctx.raise_if_cancelled()
+        ctx.progress(index / max(len(accounts), 1), f"Session for {account.name}")
+        with account_lock(account.id):
+            results = sessions.run_until(account.id, target)
+            now = sessions.clock()
+            final: list[SessionResult] = []
+            for result in results:
+                if result.status is SessionStatus.WAITING_FOR_DATA:
+                    result = _after_waiting(services, result, now)
+                final.append(result)
+                services.notifier.on_result(account, result)
+        summary[account.id] = [
+            {"date": r.session_date.isoformat(), "status": r.status.value, "reason": r.reason}
+            for r in final
+        ]
+        for r in final:
+            if r.status is not SessionStatus.DONE:
+                ctx.report(
+                    f"{account.name} {r.session_date}: {r.status.value} ({r.reason})",
+                    level=EventLevel.WARN,
+                )
+    return {"mode": "run_today", "accounts": summary}
+
+
+def _recompute(
+    services: Services, payload: dict[str, Any], ctx: JobContext, accounts: list[PaperAccount]
+) -> dict[str, Any]:
+    day = dt.date.fromisoformat(payload["date"])
+    summary: dict[str, Any] = {}
+    errors: list[str] = []
+    for account in accounts:
+        ctx.raise_if_cancelled()
+        with account_lock(account.id):
+            try:
+                entry = services.paper_sessions.recompute(account.id, day)
+            except PaperSessionError as exc:
+                errors.append(f"{account.name}: {exc}")
+                summary[account.id] = {"status": "failed", "reason": str(exc)}
+            else:
+                summary[account.id] = {"status": "done", "revision": entry.revision}
+    if errors:
+        raise PaperSessionError("; ".join(errors))
+    return {"mode": "recompute", "date": day.isoformat(), "accounts": summary}
+
+
+def _paper_session(services: Services, payload: dict[str, Any], ctx: JobContext) -> dict[str, Any]:
+    """Advance paper accounts: ``run_today`` catches them up, ``recompute`` replays one day.
+
+    Both modes serialise per account (:func:`account_lock`), and the job runs on
+    the data lane with limit 1, so sessions never overlap bar ingestion.
+    """
+    mode = payload.get("mode")
+    wanted = payload.get("accounts")
+    calendar = payload.get("calendar")
+    accounts = [
+        a
+        for a in services.paper.list_accounts()
+        if a.state is AccountState.ACTIVE
+        and (wanted is None or a.id in wanted)
+        and (calendar is None or a.calendar == calendar)
+    ]
+    if mode == "run_today":
+        return _run_today(services, payload, ctx, accounts)
+    if mode == "recompute":
+        if wanted is None or not payload.get("date"):
+            raise ValueError("recompute needs accounts and a date")
+        return _recompute(services, payload, ctx, accounts)
+    raise ValueError(f"unknown paper_session mode {mode!r}")
+
+
+HANDLERS: dict[str, Handler] = {
+    BACKTEST: _backtest,
+    DATA_REFRESH: _data_refresh,
+    PAPER_SESSION: _paper_session,
+}
+LANES: dict[str, Lane] = {
+    BACKTEST: Lane.COMPUTE,
+    DATA_REFRESH: Lane.DATA,
+    PAPER_SESSION: Lane.DATA,
+}
 
 
 def execute_job(services: Services, job_id: str, kind: str, payload: dict[str, Any]) -> JobState:

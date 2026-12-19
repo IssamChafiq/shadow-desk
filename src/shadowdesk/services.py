@@ -20,6 +20,9 @@ from shadowdesk.data.universes import UniverseRegistry
 from shadowdesk.db.engine import Database
 from shadowdesk.db.migrate import upgrade
 from shadowdesk.jobs.queue import JobQueue
+from shadowdesk.paper.notify import NotificationStore, SessionNotifier
+from shadowdesk.paper.session import PaperSessionService
+from shadowdesk.paper.store import PaperStore
 from shadowdesk.runs.service import RunService
 from shadowdesk.runs.store import RunStore
 from shadowdesk.settings import CONFIG_DIR, Settings
@@ -58,6 +61,9 @@ class Services:
     queue: JobQueue
     data: DataService
     runs: RunService
+    paper: PaperStore
+    paper_sessions: PaperSessionService
+    notifier: SessionNotifier
 
     def close(self) -> None:
         self.db.dispose()
@@ -83,4 +89,15 @@ def build_services(
         clock=now,
     )
     # Job timestamps and heartbeats always use the wall clock, even under a test clock.
-    return Services(db=db, queue=JobQueue(db), data=data, runs=runs)
+    paper = PaperStore(db)
+    return Services(
+        db=db,
+        queue=JobQueue(db),
+        data=data,
+        runs=runs,
+        paper=paper,
+        paper_sessions=PaperSessionService(store=paper, runs=runs, data=data, clock=now),
+        notifier=SessionNotifier(
+            paper=paper, notifications=NotificationStore(db), market=data.store
+        ),
+    )

@@ -153,3 +153,31 @@ def test_a_dead_job_process_fails_the_job(services: Services) -> None:
         assert failed.error == "Failed: worker process error (process vanished)"
     finally:
         worker.stop()
+
+
+def test_worker_ticks_its_scheduler_and_survives_its_errors(services: Services) -> None:
+    class Flaky:
+        def __init__(self) -> None:
+            self.calls: list[dt.datetime] = []
+
+        def tick(self, now: dt.datetime) -> None:
+            self.calls.append(now)
+            raise RuntimeError("scheduler slip")
+
+    flaky = Flaky()
+    worker = Worker(
+        services.queue,
+        settings=FAST,
+        execute=partial(execute_job, services),
+        executor=ThreadPoolExecutor(max_workers=FAST.processes + 1),
+        scheduler=flaky,
+    )
+    try:
+        worker.tick()
+        worker.tick()  # throttled: the scheduler is not asked again this soon
+        job = services.queue.submit("ok", "still runs", {"value": 1}, Lane.COMPUTE)
+        worker.tick()
+        _wait_for(services.queue, job.id, JobState.SUCCEEDED)
+    finally:
+        worker.executor.shutdown(wait=True)
+    assert len(flaky.calls) == 1 and flaky.calls[0].tzinfo is not None

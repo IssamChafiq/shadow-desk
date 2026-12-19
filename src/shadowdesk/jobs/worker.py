@@ -1,7 +1,7 @@
 """The worker: claims queued jobs and runs them in parallel.
 
 Each lane has a concurrency limit: backtests (``compute``) run up to
-``worker.processes`` at once; data refreshes (``data``) one at a time. The
+``worker.processes`` at once; data refreshes and paper sessions (``data``) one at a time. The
 worker sends a heartbeat for itself and its running jobs, and fails running
 jobs whose worker went silent (they are never re-run silently).
 
@@ -20,7 +20,7 @@ import uuid
 from collections.abc import Callable
 from concurrent.futures import Executor, Future, ProcessPoolExecutor
 from functools import partial
-from typing import Any
+from typing import Any, Protocol
 
 from shadowdesk.jobs.handlers import child_initializer, run_in_child
 from shadowdesk.jobs.models import JobState, Lane
@@ -30,9 +30,17 @@ from shadowdesk.settings import WorkerSettings
 
 log = get_logger(__name__)
 
+
+class Ticker(Protocol):
+    """Something the worker runs on a timer: the paper-session scheduler."""
+
+    def tick(self, now: dt.datetime) -> object: ...
+
+
 ExecuteFn = Callable[[str, str, dict[str, Any]], Any]
 SHUTDOWN_MESSAGE = "Cancelled: the worker is shutting down"
 REAP_EVERY_S = 30.0
+SCHEDULE_EVERY_S = 15.0
 
 
 def new_worker_id() -> str:
@@ -48,6 +56,8 @@ class Worker:
         execute: ExecuteFn,
         executor: Executor,
         worker_id: str | None = None,
+        scheduler: Ticker | None = None,
+        clock: Callable[[], dt.datetime] | None = None,
     ) -> None:
         self.queue = queue
         self.settings = settings
@@ -59,6 +69,9 @@ class Worker:
         self._lock = threading.Lock()
         self._last_heartbeat = float("-inf")
         self._last_reap = float("-inf")
+        self._last_schedule = float("-inf")
+        self.scheduler = scheduler
+        self.clock = clock or (lambda: dt.datetime.now(dt.UTC))
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -82,6 +95,12 @@ class Worker:
             self._last_reap = now
             for job_id in self.queue.reap_stale(self.stale_after):
                 log.warning("job_interrupted", job_id=job_id)
+        if self.scheduler is not None and now - self._last_schedule >= SCHEDULE_EVERY_S:
+            self._last_schedule = now
+            try:
+                self.scheduler.tick(self.clock())
+            except Exception as exc:  # a scheduling slip must not stop jobs from running
+                log.error("scheduler_tick_failed", exc_info=exc)
         claimed = 0
         for lane, limit in self.limits.items():
             while not self._stop.is_set():
@@ -160,7 +179,13 @@ def process_executor(settings: WorkerSettings) -> ProcessPoolExecutor:
     )
 
 
-def process_worker(queue: JobQueue, settings: WorkerSettings) -> Worker:
+def process_worker(
+    queue: JobQueue, settings: WorkerSettings, scheduler: Ticker | None = None
+) -> Worker:
     return Worker(
-        queue, settings=settings, execute=run_in_child, executor=process_executor(settings)
+        queue,
+        settings=settings,
+        execute=run_in_child,
+        executor=process_executor(settings),
+        scheduler=scheduler,
     )

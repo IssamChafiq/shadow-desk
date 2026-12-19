@@ -128,6 +128,49 @@ class JobQueue:
             raise RuntimeError(f"job {job_id} vanished right after it was queued")
         return record
 
+    def submit_once(
+        self, kind: str, title: str, payload: dict[str, Any], lane: Lane, key: str
+    ) -> JobRecord | None:
+        """Queue a job unless one of this ``kind`` with the same ``key`` ever existed.
+
+        The check and the insert share one write transaction (SQLite allows one
+        writer at a time), so two workers that both decide to enqueue cannot both
+        succeed. Returns ``None`` when the key was already taken.
+        """
+        job_id = uuid.uuid4().hex
+        now = self.clock()
+        with self.db.write() as conn:
+            taken = conn.execute(
+                select(Job.id)
+                .where(Job.kind == kind, Job.payload["key"].as_string() == key)
+                .limit(1)
+            ).first()
+            if taken is not None:
+                return None
+            conn.execute(
+                insert(Job).values(
+                    id=job_id,
+                    kind=kind,
+                    title=title,
+                    lane=lane.value,
+                    payload={**payload, "key": key},
+                    state=JobState.QUEUED.value,
+                    progress=0.0,
+                    created_at=now,
+                    cancel_requested=False,
+                )
+            )
+            self._add_event(conn, job_id, EventType.STATE, "Queued", state=JobState.QUEUED)
+        return self.get(job_id)
+
+    def state_of_key(self, kind: str, key: str) -> JobState | None:
+        """The state of the job queued under ``key`` by :meth:`submit_once`, if any."""
+        with self.db.read() as conn:
+            state = conn.execute(
+                select(Job.state).where(Job.kind == kind, Job.payload["key"].as_string() == key)
+            ).scalar()
+        return None if state is None else JobState(state)
+
     def get(self, job_id: str, events: int = EVENTS_IN_RECORD) -> JobRecord | None:
         with self.db.read() as conn:
             row = conn.execute(select(*_JOB_COLUMNS).where(Job.id == job_id)).first()

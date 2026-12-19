@@ -75,12 +75,14 @@ def _run_worker() -> None:
 
     from shadowdesk.jobs.worker import process_worker
     from shadowdesk.log import configure_logging
+    from shadowdesk.paper.scheduler import Scheduler
     from shadowdesk.services import build_services
 
     settings = get_settings()
     configure_logging(settings.paths.logs_dir)
     services = build_services(settings)
-    job_worker = process_worker(services.queue, settings.worker)
+    scheduler = Scheduler(queue=services.queue, paper=services.paper, schedule=settings.schedule)
+    job_worker = process_worker(services.queue, settings.worker, scheduler)
 
     def stop(_signum: int, _frame: object) -> None:
         job_worker.stop(timeout=0)

@@ -372,3 +372,16 @@ class PaperStore:
                 )
             ).one_or_none()
         return None if row is None else _session(PaperSessionRow(**row._asdict()))
+
+    def waiting_sessions(self, account_id: str) -> list[SessionRecord]:
+        """Days of the account that wait for data, oldest first."""
+        with self.db.read() as conn:
+            rows = conn.execute(
+                select(PaperSessionRow)
+                .where(
+                    PaperSessionRow.account_id == account_id,
+                    PaperSessionRow.status == SessionStatus.WAITING_FOR_DATA.value,
+                )
+                .order_by(PaperSessionRow.session_date)
+            ).all()
+        return [_session(PaperSessionRow(**row._asdict())) for row in rows]
