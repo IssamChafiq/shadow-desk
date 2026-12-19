@@ -95,6 +95,13 @@ class NotificationStore:
         with self.db.read() as conn:
             return [_notification(r) for r in conn.execute(query)]
 
+    def get(self, notification_id: int) -> Notification | None:
+        with self.db.read() as conn:
+            row = conn.execute(
+                select(NotificationRow).where(NotificationRow.id == notification_id)
+            ).one_or_none()
+        return None if row is None else _notification(row)
+
     def unread_count(self) -> int:
         with self.db.read() as conn:
             return int(

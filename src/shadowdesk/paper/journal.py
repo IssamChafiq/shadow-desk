@@ -84,7 +84,8 @@ def build_payload(
     ``orders`` are the orders queued for the next open with the reason behind
     each; what already filled today is in ``fills``. ``metrics`` holds the day's
     deltas: return on the previous close and since inception, costs paid, trades
-    done and orders skipped, corporate actions and engine warnings.
+    done and orders skipped, corporate actions, engine warnings and the double-entry
+    ledger entries the session posted (the snapshot keeps only balances).
     """
     point = record.equity
     if point is None:
@@ -100,6 +101,7 @@ def build_payload(
         "skipped_orders": [to_jsonable(o) for o in record.orders if o.status == "skipped"],
         "actions": to_jsonable(record.actions),
         "warnings": [message for message, _ in record.warnings],
+        "ledger_entries": to_jsonable(record.ledger_entries),
     }
     return JournalPayload(
         session_date=record.session,

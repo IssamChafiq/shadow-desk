@@ -210,6 +210,25 @@ class PaperStore:
         with self.db.read() as conn:
             return [_account(PaperAccountRow(**r._asdict())) for r in conn.execute(query)]
 
+    def rename_account(
+        self, account_id: str, *, name: str | None = None, colour: str | None = None
+    ) -> PaperAccount:
+        """Change the label or colour only; the frozen configuration is never touched."""
+        values: dict[str, Any] = {}
+        if name is not None:
+            if not name.strip():
+                raise InvalidPaperAccountError("an account needs a name")
+            values["name"] = name.strip()
+        if colour is not None:
+            values["colour"] = colour
+        with self.db.write() as conn:
+            self._get_account(conn, account_id)
+            if values:
+                conn.execute(
+                    update(PaperAccountRow).where(PaperAccountRow.id == account_id).values(**values)
+                )
+            return self._get_account(conn, account_id)
+
     def archive_account(self, account_id: str) -> PaperAccount:
         """Stop advancing an account. Its journal is kept untouched."""
         with self.db.write() as conn:

@@ -1,6 +1,176 @@
 {
   "components": {
     "schemas": {
+      "AccountSession": {
+        "description": "One account on one day.",
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "assumptions": {
+            "$ref": "#/components/schemas/RunAssumptions"
+          },
+          "colour": {
+            "title": "Colour",
+            "type": "string"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JournalEntryView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The current (highest) revision."
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/NotableEventOut"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revisions": {
+            "title": "Revisions",
+            "type": "integer"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionStatusOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when no run was attempted."
+          },
+          "streaks": {
+            "$ref": "#/components/schemas/StreakOut"
+          }
+        },
+        "required": [
+          "account_id",
+          "name",
+          "colour",
+          "assumptions",
+          "status",
+          "entry",
+          "revisions",
+          "streaks",
+          "events"
+        ],
+        "title": "AccountSession",
+        "type": "object"
+      },
+      "AccountSessionDetail": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "all_revisions": {
+            "items": {
+              "$ref": "#/components/schemas/JournalEntryView"
+            },
+            "title": "All Revisions",
+            "type": "array"
+          },
+          "assumptions": {
+            "$ref": "#/components/schemas/RunAssumptions"
+          },
+          "colour": {
+            "title": "Colour",
+            "type": "string"
+          },
+          "data_changes": {
+            "description": "Stored bars that no longer match what the current revision used.",
+            "items": {
+              "$ref": "#/components/schemas/BarChange"
+            },
+            "title": "Data Changes",
+            "type": "array"
+          },
+          "diffs": {
+            "items": {
+              "$ref": "#/components/schemas/RevisionDiff"
+            },
+            "title": "Diffs",
+            "type": "array"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JournalEntryView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The current (highest) revision."
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/NotableEventOut"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "revisions": {
+            "title": "Revisions",
+            "type": "integer"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionStatusOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when no run was attempted."
+          },
+          "streaks": {
+            "$ref": "#/components/schemas/StreakOut"
+          }
+        },
+        "required": [
+          "account_id",
+          "name",
+          "colour",
+          "assumptions",
+          "status",
+          "entry",
+          "revisions",
+          "streaks",
+          "events",
+          "all_revisions",
+          "diffs",
+          "data_changes"
+        ],
+        "title": "AccountSessionDetail",
+        "type": "object"
+      },
+      "AccountState": {
+        "enum": [
+          "active",
+          "archived"
+        ],
+        "title": "AccountState",
+        "type": "string"
+      },
       "ActionOut": {
         "properties": {
           "ex_date": {
@@ -57,6 +227,48 @@
           "reason"
         ],
         "title": "AdjustmentNoteOut",
+        "type": "object"
+      },
+      "BarChange": {
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "new": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New"
+          },
+          "old": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "field",
+          "old",
+          "new"
+        ],
+        "title": "BarChange",
         "type": "object"
       },
       "BarOut": {
@@ -709,6 +921,84 @@
         "title": "EngineParity",
         "type": "object"
       },
+      "EntryKind": {
+        "enum": [
+          "live",
+          "backfill",
+          "recompute"
+        ],
+        "title": "EntryKind",
+        "type": "string"
+      },
+      "EquityPointOut": {
+        "properties": {
+          "backfilled": {
+            "description": "Computed later than its own evening (catch-up).",
+            "title": "Backfilled",
+            "type": "boolean"
+          },
+          "cash": {
+            "title": "Cash",
+            "type": "number"
+          },
+          "equity": {
+            "title": "Equity",
+            "type": "number"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "session": {
+            "format": "date",
+            "title": "Session",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "equity",
+          "cash",
+          "backfilled",
+          "revision"
+        ],
+        "title": "EquityPointOut",
+        "type": "object"
+      },
+      "EquitySegment": {
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "backfill",
+              "live"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "start",
+          "end",
+          "sessions"
+        ],
+        "title": "EquitySegment",
+        "type": "object"
+      },
       "EquitySeries": {
         "description": "The run's daily book, column by column (one value per session).",
         "properties": {
@@ -776,6 +1066,15 @@
         ],
         "title": "EquitySeries",
         "type": "object"
+      },
+      "EventKind": {
+        "enum": [
+          "new_equity_high",
+          "drawdown_crossed",
+          "largest_mover"
+        ],
+        "title": "EventKind",
+        "type": "string"
       },
       "EventLevel": {
         "enum": [
@@ -1440,6 +1739,109 @@
         "title": "JournalEntryOut",
         "type": "object"
       },
+      "JournalEntryView": {
+        "description": "One stored revision of an account-day: what happened and why.",
+        "properties": {
+          "backfilled": {
+            "title": "Backfilled",
+            "type": "boolean"
+          },
+          "bars": {
+            "additionalProperties": true,
+            "description": "The bar values the session was computed from.",
+            "title": "Bars",
+            "type": "object"
+          },
+          "code_version": {
+            "title": "Code Version",
+            "type": "string"
+          },
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "data_revision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Revision Note"
+          },
+          "equity": {
+            "additionalProperties": true,
+            "title": "Equity",
+            "type": "object"
+          },
+          "fills": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Fills",
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntryKind"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "title": "Metrics",
+            "type": "object"
+          },
+          "orders": {
+            "description": "Queued for the next open, with reasons.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Orders",
+            "type": "array"
+          },
+          "positions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "snapshot_hash": {
+            "title": "Snapshot Hash",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "kind",
+          "backfilled",
+          "created_at",
+          "fills",
+          "orders",
+          "positions",
+          "equity",
+          "metrics",
+          "bars",
+          "code_version",
+          "data_revision_note",
+          "content_hash",
+          "snapshot_hash"
+        ],
+        "title": "JournalEntryView",
+        "type": "object"
+      },
       "Lane": {
         "description": "Jobs in one lane share a concurrency limit (see ``docs/JOBS.md``).",
         "enum": [
@@ -1448,6 +1850,120 @@
         ],
         "title": "Lane",
         "type": "string"
+      },
+      "Leaderboard": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/Period"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/LeaderboardRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "period",
+          "as_of",
+          "rows"
+        ],
+        "title": "Leaderboard",
+        "type": "object"
+      },
+      "LeaderboardRowOut": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "assumptions": {
+            "$ref": "#/components/schemas/RunAssumptions"
+          },
+          "colour": {
+            "title": "Colour",
+            "type": "string"
+          },
+          "drawdown": {
+            "description": "Worst fall from a running peak (negative).",
+            "title": "Drawdown",
+            "type": "number"
+          },
+          "end_equity": {
+            "title": "End Equity",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/Period"
+          },
+          "pnl": {
+            "title": "Pnl",
+            "type": "number"
+          },
+          "return_pct": {
+            "description": "0.01 = 1 %.",
+            "title": "Return Pct",
+            "type": "number"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "integer"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          },
+          "start_equity": {
+            "title": "Start Equity",
+            "type": "number"
+          }
+        },
+        "required": [
+          "account_id",
+          "name",
+          "colour",
+          "period",
+          "sessions",
+          "start_equity",
+          "end_equity",
+          "pnl",
+          "return_pct",
+          "drawdown",
+          "sharpe",
+          "as_of",
+          "assumptions"
+        ],
+        "title": "LeaderboardRowOut",
+        "type": "object"
       },
       "LedgerPage": {
         "description": "Double-entry journal of the run, in posting order.",
@@ -1831,6 +2347,151 @@
         "title": "Metrics",
         "type": "object"
       },
+      "NotableEventOut": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EventKind"
+          },
+          "session": {
+            "format": "date",
+            "title": "Session",
+            "type": "string"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "kind",
+          "session",
+          "title",
+          "detail",
+          "symbol",
+          "value"
+        ],
+        "title": "NotableEventOut",
+        "type": "object"
+      },
+      "NotificationList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "unread": {
+            "title": "Unread",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unread",
+          "items"
+        ],
+        "title": "NotificationList",
+        "type": "object"
+      },
+      "NotificationOut": {
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
+          "session": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "level",
+          "title",
+          "body",
+          "account_id",
+          "session",
+          "read_at"
+        ],
+        "title": "NotificationOut",
+        "type": "object"
+      },
       "OverlayOut": {
         "properties": {
           "default_params": {
@@ -2126,6 +2787,294 @@
         },
         "title": "PairsScreenRequest",
         "type": "object"
+      },
+      "PaperAccountCreate": {
+        "additionalProperties": false,
+        "description": "Promote to paper: a stored run or a config, run forward from the inception date.\n\nExactly one of ``run_id`` and ``config``. Either must use the\n``raw_with_actions`` price basis and trade on a single exchange calendar.",
+        "properties": {
+          "colour": {
+            "default": "#4f46e5",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Colour",
+            "type": "string"
+          },
+          "config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Or promote an explicit config."
+          },
+          "inception_date": {
+            "format": "date",
+            "title": "Inception Date",
+            "type": "string"
+          },
+          "initial_capital": {
+            "default": 100000.0,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000000000.0,
+            "title": "Initial Capital",
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Promote this stored run's config.",
+            "title": "Run Id"
+          }
+        },
+        "required": [
+          "name",
+          "inception_date"
+        ],
+        "title": "PaperAccountCreate",
+        "type": "object"
+      },
+      "PaperAccountCreated": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/PaperAccountOut"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Backfill job, queued when the inception date is in the past.",
+            "title": "Job Id"
+          }
+        },
+        "required": [
+          "account",
+          "job_id"
+        ],
+        "title": "PaperAccountCreated",
+        "type": "object"
+      },
+      "PaperAccountOut": {
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "assumptions": {
+            "$ref": "#/components/schemas/RunAssumptions",
+            "description": "Engine, price basis, costs, fill timing and trial count."
+          },
+          "calendar": {
+            "title": "Calendar",
+            "type": "string"
+          },
+          "colour": {
+            "title": "Colour",
+            "type": "string"
+          },
+          "config": {
+            "additionalProperties": true,
+            "description": "The frozen run configuration.",
+            "title": "Config",
+            "type": "object"
+          },
+          "config_hash": {
+            "title": "Config Hash",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "equity": {
+            "description": "Equity at the last journaled close (capital if none).",
+            "title": "Equity",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "inception_date": {
+            "format": "date",
+            "title": "Inception Date",
+            "type": "string"
+          },
+          "initial_capital": {
+            "title": "Initial Capital",
+            "type": "number"
+          },
+          "last_session": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Session"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sessions": {
+            "description": "Journaled sessions.",
+            "title": "Sessions",
+            "type": "integer"
+          },
+          "source_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Run Id"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AccountState"
+          },
+          "total_return": {
+            "description": "Since inception (0.01 = 1 %).",
+            "title": "Total Return",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "colour",
+          "state",
+          "calendar",
+          "inception_date",
+          "initial_capital",
+          "source_run_id",
+          "config_hash",
+          "config",
+          "assumptions",
+          "created_at",
+          "archived_at",
+          "sessions",
+          "last_session",
+          "equity",
+          "total_return"
+        ],
+        "title": "PaperAccountOut",
+        "type": "object"
+      },
+      "PaperAccountPatch": {
+        "additionalProperties": false,
+        "description": "Only the label and colour change; the configuration is frozen.",
+        "properties": {
+          "colour": {
+            "anyOf": [
+              {
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "PaperAccountPatch",
+        "type": "object"
+      },
+      "PaperEquity": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "assumptions": {
+            "$ref": "#/components/schemas/RunAssumptions"
+          },
+          "initial_capital": {
+            "title": "Initial Capital",
+            "type": "number"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/EquityPointOut"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "segments": {
+            "description": "Consecutive runs of backfilled and live sessions.",
+            "items": {
+              "$ref": "#/components/schemas/EquitySegment"
+            },
+            "title": "Segments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "account_id",
+          "initial_capital",
+          "points",
+          "segments",
+          "assumptions"
+        ],
+        "title": "PaperEquity",
+        "type": "object"
+      },
+      "Period": {
+        "enum": [
+          "today",
+          "mtd",
+          "ytd",
+          "itd"
+        ],
+        "title": "Period",
+        "type": "string"
       },
       "PeriodReturnOut": {
         "properties": {
@@ -2494,6 +3443,26 @@
         "title": "QualityReport",
         "type": "object"
       },
+      "RecomputeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "date"
+        ],
+        "title": "RecomputeRequest",
+        "type": "object"
+      },
       "Reference": {
         "description": "A source behind a strategy. ``link`` is only set when it is a verified URL.",
         "properties": {
@@ -2579,6 +3548,52 @@
           }
         },
         "title": "RefreshRequest",
+        "type": "object"
+      },
+      "RevisionDiff": {
+        "description": "What changed between two revisions of the same account-day.",
+        "properties": {
+          "bar_changes": {
+            "items": {
+              "$ref": "#/components/schemas/BarChange"
+            },
+            "title": "Bar Changes",
+            "type": "array"
+          },
+          "changed": {
+            "description": "Sections whose content differs.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "equity_after": {
+            "title": "Equity After",
+            "type": "number"
+          },
+          "equity_before": {
+            "title": "Equity Before",
+            "type": "number"
+          },
+          "from_revision": {
+            "title": "From Revision",
+            "type": "integer"
+          },
+          "to_revision": {
+            "title": "To Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from_revision",
+          "to_revision",
+          "equity_before",
+          "equity_after",
+          "changed",
+          "bar_changes"
+        ],
+        "title": "RevisionDiff",
         "type": "object"
       },
       "RunAnalytics": {
@@ -3468,6 +4483,137 @@
         "title": "ScheduleSettings",
         "type": "object"
       },
+      "SessionDay": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/AccountSession"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          }
+        },
+        "required": [
+          "date",
+          "accounts"
+        ],
+        "title": "SessionDay",
+        "type": "object"
+      },
+      "SessionDetail": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/AccountSessionDetail"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "accounts"
+        ],
+        "title": "SessionDetail",
+        "type": "object"
+      },
+      "SessionRunRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Default: every active account.",
+            "title": "Accounts"
+          }
+        },
+        "title": "SessionRunRequest",
+        "type": "object"
+      },
+      "SessionStatus": {
+        "enum": [
+          "pending",
+          "waiting_for_data",
+          "done",
+          "failed"
+        ],
+        "title": "SessionStatus",
+        "type": "string"
+      },
+      "SessionStatusOut": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "next_retry_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Retry At"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "stale": {
+            "description": "Computed from a state a later recompute replaced.",
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SessionStatus"
+          }
+        },
+        "required": [
+          "status",
+          "reason",
+          "attempts",
+          "next_retry_at",
+          "stale"
+        ],
+        "title": "SessionStatusOut",
+        "type": "object"
+      },
       "SettingsResponse": {
         "description": "Effective settings and where each value comes from.",
         "properties": {
@@ -3744,6 +4890,34 @@
           "default_params"
         ],
         "title": "StrategyOut",
+        "type": "object"
+      },
+      "StreakOut": {
+        "properties": {
+          "current_direction": {
+            "title": "Current Direction",
+            "type": "string"
+          },
+          "current_length": {
+            "title": "Current Length",
+            "type": "integer"
+          },
+          "longest_down": {
+            "title": "Longest Down",
+            "type": "integer"
+          },
+          "longest_up": {
+            "title": "Longest Up",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "current_direction",
+          "current_length",
+          "longest_up",
+          "longest_down"
+        ],
+        "title": "StreakOut",
         "type": "object"
       },
       "SymbolChart": {
@@ -5140,6 +6314,259 @@
         ]
       }
     },
+    "/api/v1/leaderboard": {
+      "get": {
+        "description": "Active accounts ranked by return over the period, best first.",
+        "operationId": "getLeaderboard",
+        "parameters": [
+          {
+            "description": "today, month-to-date, year-to-date or inception",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Period",
+              "default": "today",
+              "description": "today, month-to-date, year-to-date or inception"
+            }
+          },
+          {
+            "description": "Default: today.",
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: today.",
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Leaderboard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Leaderboard",
+        "tags": [
+          "paper"
+        ]
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "description": "Newest first, with the count of unread ones.",
+        "operationId": "listNotifications",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "unread_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Unread Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "List Notifications",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/{notification_id}/read": {
+      "post": {
+        "description": "Mark one notification read (repeating it changes nothing).",
+        "operationId": "markNotificationRead",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "title": "Notification Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Mark Read",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
     "/api/v1/overlays": {
       "get": {
         "description": "Overlays in stage order, with rationale, rules and parameter schemas.",
@@ -5203,6 +6630,547 @@
         "summary": "List Overlays",
         "tags": [
           "strategies"
+        ]
+      }
+    },
+    "/api/v1/paper-accounts": {
+      "get": {
+        "description": "Accounts in creation order, with their latest equity.",
+        "operationId": "listPaperAccounts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Archived",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PaperAccountOut"
+                  },
+                  "title": "Response Listpaperaccounts",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "List Accounts",
+        "tags": [
+          "paper"
+        ]
+      },
+      "post": {
+        "description": "Promote to paper. A past inception date queues a backfill job for the missed sessions.",
+        "operationId": "createPaperAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperAccountCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperAccountCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Create Account",
+        "tags": [
+          "paper"
+        ]
+      }
+    },
+    "/api/v1/paper-accounts/{account_id}": {
+      "delete": {
+        "description": "Stop the account. It is archived, never deleted: its journal stays readable.",
+        "operationId": "archivePaperAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperAccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Archive Account",
+        "tags": [
+          "paper"
+        ]
+      },
+      "get": {
+        "operationId": "getPaperAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperAccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Paper Account",
+        "tags": [
+          "paper"
+        ]
+      },
+      "patch": {
+        "description": "Rename or recolour. The configuration and the journal never change.",
+        "operationId": "updatePaperAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperAccountPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperAccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Update Account",
+        "tags": [
+          "paper"
+        ]
+      }
+    },
+    "/api/v1/paper-accounts/{account_id}/equity": {
+      "get": {
+        "description": "Equity at every journaled close, marked backfilled or live.",
+        "operationId": "getPaperEquity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperEquity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Equity",
+        "tags": [
+          "paper"
+        ]
+      }
+    },
+    "/api/v1/paper-accounts/{account_id}/ledger": {
+      "get": {
+        "description": "Double-entry lines the sessions posted, in posting order, paged.",
+        "operationId": "getPaperLedger",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Ledger",
+        "tags": [
+          "paper"
         ]
       }
     },
@@ -6351,6 +8319,312 @@
         "summary": "Get Run Trades",
         "tags": [
           "runs"
+        ]
+      }
+    },
+    "/api/v1/sessions": {
+      "get": {
+        "description": "Every account's state on ``date`` (default: the latest day any account has journaled).",
+        "operationId": "listSessions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDay"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "List Sessions",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/v1/sessions/recompute": {
+      "post": {
+        "description": "Replay one journaled day with today's data and append it as the next revision.",
+        "operationId": "recomputeSession",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecomputeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Recompute",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/v1/sessions/run-today": {
+      "post": {
+        "description": "Ingest the latest bars and bring the accounts up to the last completed session.\n\nSafe to repeat: sessions already journaled are skipped.",
+        "operationId": "runToday",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SessionRunRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Run Today",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/v1/sessions/{date}": {
+      "get": {
+        "description": "The full recorded session of every account: all revisions and the diffs between them.",
+        "operationId": "getSession",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Session",
+        "tags": [
+          "sessions"
         ]
       }
     },

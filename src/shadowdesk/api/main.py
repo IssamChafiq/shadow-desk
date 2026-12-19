@@ -22,8 +22,12 @@ from shadowdesk.api.routers import (
     data,
     health,
     jobs,
+    leaderboard,
+    notifications,
     overlays,
+    paper,
     runs,
+    sessions,
     strategies,
     trials,
     universes,
@@ -195,6 +199,10 @@ def create_app(
     v1.include_router(runs.router)
     v1.include_router(trials.router)
     v1.include_router(overlays.router)
+    v1.include_router(paper.router)
+    v1.include_router(sessions.router)
+    v1.include_router(leaderboard.router)
+    v1.include_router(notifications.router)
     v1.include_router(settings_router.router)
     app.include_router(v1)
 
