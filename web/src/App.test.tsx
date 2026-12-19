@@ -17,6 +17,9 @@ const HEALTH = {
   git_commit: 'abc123def456',
   paper_only: true,
   latest_session: null,
+  worker_online: true,
+  queued_jobs: 0,
+  running_jobs: 0,
 }
 
 function renderApp(path = '/') {
@@ -42,6 +45,8 @@ function mockFetchOk() {
       if (url.startsWith('/api/v1/health')) return json(HEALTH)
       if (url.startsWith('/api/v1/universes')) return json([])
       if (url.startsWith('/api/v1/data/symbols')) return json({ universe: null, latest_session: null, items: [] })
+      if (url.startsWith('/api/v1/jobs')) return json([])
+      if (url.startsWith('/api/v1/runs')) return json({ total: 0, items: [] })
       return json({ title: 'Not Found', status: 404 }, 404)
     }),
   )
@@ -145,6 +150,6 @@ describe('API health indicator', () => {
       await screen.findByText('API online')
     })
     const fetchMock = vi.mocked(fetch)
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/v1/health')
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain('/api/v1/health')
   })
 })

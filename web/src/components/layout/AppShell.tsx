@@ -4,6 +4,8 @@ import { Outlet, useNavigate } from 'react-router'
 import { ShortcutHelp } from '@/components/layout/ShortcutHelp'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { TopBar } from '@/components/layout/TopBar'
+import { Toaster } from '@/components/ui/sonner'
+import { JobNotifier } from '@/features/jobs/JobNotifier'
 import { useKeyboardShortcuts } from '@/lib/shortcuts'
 
 export function AppShell() {
@@ -23,6 +25,8 @@ export function AppShell() {
         </main>
       </div>
       <ShortcutHelp open={helpOpen} onOpenChange={setHelpOpen} />
+      <JobNotifier />
+      <Toaster position="bottom-right" />
     </div>
   )
 }

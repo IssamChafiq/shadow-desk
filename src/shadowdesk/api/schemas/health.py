@@ -23,3 +23,9 @@ class HealthResponse(BaseModel):
         description="Most recent session date present in the market-data store; "
         "null until data has been ingested.",
     )
+    worker_online: bool = Field(
+        default=False,
+        description="A job worker sent a heartbeat recently; queued jobs wait while it is false.",
+    )
+    queued_jobs: int = Field(default=0, description="Jobs waiting for the worker.")
+    running_jobs: int = Field(default=0, description="Jobs the worker is running now.")

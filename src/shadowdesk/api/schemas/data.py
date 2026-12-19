@@ -9,7 +9,7 @@ from shadowdesk.data.quality import CheckStatus, QualityReport
 from shadowdesk.data.schema import PriceBasis
 from shadowdesk.data.symbols import normalize_symbol
 from shadowdesk.data.universes import UniverseKind, UniverseSource
-from shadowdesk.jobs.runner import JobState
+from shadowdesk.jobs.models import JobState
 
 
 class UniverseOut(BaseModel):

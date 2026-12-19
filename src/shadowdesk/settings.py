@@ -54,6 +54,11 @@ class PathSettings(BaseModel):
         return self.resolved_var_dir() / "cache"
 
     @property
+    def db_path(self) -> Path:
+        """The application database: jobs, job events and the run index (SQLite)."""
+        return self.resolved_var_dir() / "db" / "shadowdesk.sqlite"
+
+    @property
     def user_universes_dir(self) -> Path:
         """User-created universe versions (local state, never committed)."""
         return self.resolved_var_dir() / "universes"
@@ -107,6 +112,19 @@ class ScheduleSettings(BaseModel):
     euronext_session_run_time: str = Field(default="18:30", pattern=r"^\d{2}:\d{2}$")
 
 
+class WorkerSettings(BaseModel):
+    """The background worker that runs jobs."""
+
+    processes: int = Field(default=3, ge=1, le=32)
+    """Backtests run in parallel in this many processes (the ``compute`` lane)."""
+    poll_interval_s: float = Field(default=0.25, gt=0, le=10)
+    """How often the worker looks for queued jobs."""
+    heartbeat_s: float = Field(default=5.0, gt=0)
+    """How often the worker proves it is alive for each running job."""
+    stale_after_s: float = Field(default=30.0, gt=0)
+    """A running job whose heartbeat is older than this is marked failed (interrupted)."""
+
+
 class FeatureFlags(BaseModel):
     ai: bool = False
     experimental_strategies: bool = False
@@ -129,6 +147,7 @@ class Settings(BaseSettings):
     data: DataSettings = DataSettings()
     costs: CostDefaults = CostDefaults()
     schedule: ScheduleSettings = ScheduleSettings()
+    worker: WorkerSettings = WorkerSettings()
     features: FeatureFlags = FeatureFlags()
 
     @classmethod

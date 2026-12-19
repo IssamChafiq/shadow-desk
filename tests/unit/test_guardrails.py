@@ -73,3 +73,39 @@ def test_api_refuses_non_localhost_host(host: str, monkeypatch: pytest.MonkeyPat
     monkeypatch.setenv("SHADOWDESK_API__HOST", host)
     with pytest.raises(ValidationError):
         Settings()
+
+
+# --- No telemetry ------------------------------------------------------
+
+OTEL_EXPORTING_PACKAGES = (
+    "opentelemetry.sdk",
+    "opentelemetry.exporter",
+    "opentelemetry.instrumentation",
+)
+
+
+@pytest.mark.parametrize("module", OTEL_EXPORTING_PACKAGES)
+def test_no_telemetry_sdk_or_exporter_installed(module: str) -> None:
+    # FastAPI depends on opentelemetry-api only; without an SDK nothing can be exported.
+    try:
+        found = importlib.util.find_spec(module) is not None
+    except ModuleNotFoundError:
+        found = False
+    assert not found, f"{module} is installed: telemetry could leave the machine"
+
+
+def test_fastapi_telemetry_is_switched_off() -> None:
+    from shadowdesk.api.main import create_app
+
+    app = create_app(web_dist=None)
+    config = app._telemetry
+    assert not any(config[k] for k in ("tracing", "metrics", "logs", "operation_spans"))
+    assert not config["auto_configure"]
+    assert not app._native_telemetry.enabled()
+
+
+def test_job_code_opens_no_network_server() -> None:
+    """The worker talks to SQLite only; it never listens on a port."""
+    forbidden = {"socket", "socketserver", "http", "uvicorn", "asyncio"}
+    for path in (SRC / "shadowdesk" / "jobs").rglob("*.py"):
+        assert not (_imported_top_levels(path) & forbidden), path

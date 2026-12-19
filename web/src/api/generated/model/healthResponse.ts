@@ -17,5 +17,11 @@ export interface HealthResponse {
   /** Always true: Shadow Desk never connects to a broker. */
   paper_only?: true;
   python_version: string;
+  /** Jobs waiting for the worker. */
+  queued_jobs?: number;
+  /** Jobs the worker is running now. */
+  running_jobs?: number;
   status?: 'ok';
+  /** A job worker sent a heartbeat recently; queued jobs wait while it is false. */
+  worker_online?: boolean;
 }

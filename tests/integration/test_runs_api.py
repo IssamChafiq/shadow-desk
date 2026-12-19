@@ -45,7 +45,12 @@ def client() -> Iterator[TestClient]:
             "FAKEA": make_actions([(D(2018, 6, 15), "dividend", 0.5), (split_on, "split", 4.0)])
         },
     )
-    app = create_app(web_dist=None, providers=lambda: [provider], clock=Clock(utc(2024, 3, 29, 22)))
+    app = create_app(
+        web_dist=None,
+        providers=lambda: [provider],
+        clock=Clock(utc(2024, 3, 29, 22)),
+        worker="embedded",
+    )
     with TestClient(app) as c:
         r = c.post(f"{API}/data/refresh", json={"symbols": ["FAKEA", "FAKEB", "FAKEC"]})
         assert wait_for_job(c, r.json()["job_id"])["state"] == "succeeded"
@@ -102,7 +107,7 @@ def test_raw_basis_credits_dividends_and_reruns_are_identical(client: TestClient
     assert first["final_equity"] == second["final_equity"]
     assert first["metrics"] == second["metrics"]
     assert (first["assumptions"]["trial_count"], second["assumptions"]["trial_count"]) == (1, 2)
-    listed = {r["run_id"]: r for r in client.get(f"{API}/runs").json()}
+    listed = {r["run_id"]: r for r in client.get(f"{API}/runs").json()["items"]}
     assert {first["run_id"], second["run_id"]} <= set(listed)
     assert listed[second["run_id"]]["trial_count"] == 2
     assert listed[first["run_id"]]["price_basis"] == "raw_with_actions"
@@ -202,4 +207,68 @@ def test_strategies_endpoints(client: TestClient) -> None:
 def test_unknown_runs_are_404(client: TestClient) -> None:
     assert client.get(f"{API}/runs/r-20240101-000000-abcdef").status_code == 404
     assert client.get(f"{API}/runs/..%2Fsecrets").status_code == 404
-    assert client.get(f"{API}/runs").json() == []
+    assert client.get(f"{API}/runs").json() == {"total": 0, "items": []}
+
+
+def test_series_and_table_endpoints(client: TestClient) -> None:
+    run_id = start_run(client)
+    run = client.get(f"{API}/runs/{run_id}").json()
+
+    equity = client.get(f"{API}/runs/{run_id}/equity").json()
+    n = run["sessions"]
+    assert len(equity["sessions"]) == len(equity["equity"]) == len(equity["cash"]) == n
+    assert equity["equity"][-1] == run["final_equity"]
+    assert equity["benchmark_equity"][-1] == run["benchmark"]["final_equity"]
+
+    dd = client.get(f"{API}/runs/{run_id}/drawdown").json()
+    assert len(dd["drawdown"]) == n and max(dd["drawdown"]) == 0.0
+    assert min(dd["drawdown"]) == pytest.approx(run["metrics"]["max_drawdown"])
+    assert min(v for v in dd["benchmark_drawdown"] if v is not None) == pytest.approx(
+        run["benchmark"]["metrics"]["max_drawdown"]
+    )
+
+    trades = client.get(f"{API}/runs/{run_id}/trades").json()
+    assert len(trades) == run["metrics"]["trades"] and all(t["reason"] for t in trades)
+    assert all(t["decided_on"] < t["session"] for t in trades)  # next-open fills
+    only_a = client.get(f"{API}/runs/{run_id}/trades", params={"symbol": "fakea"}).json()
+    assert only_a and {t["symbol"] for t in only_a} == {"FAKEA"}
+
+    last = client.get(f"{API}/runs/{run_id}/positions").json()
+    assert last["session"] == run["last_session"] and len(last["sessions"]) == n
+    held = sum(p["value"] for p in last["positions"])
+    assert held + equity["cash"][-1] == pytest.approx(run["final_equity"], abs=0.01)
+    early = client.get(f"{API}/runs/{run_id}/positions", params={"on": "2016-01-09"}).json()
+    assert early["session"] == "2016-01-08"  # a Saturday maps to the session before
+    too_early = client.get(f"{API}/runs/{run_id}/positions", params={"on": "2000-01-01"})
+    assert too_early.status_code == 404
+
+    page = client.get(f"{API}/runs/{run_id}/ledger", params={"limit": 5, "offset": 2}).json()
+    assert page["total"] == run["ledger_entries"] and len(page["entries"]) == 5
+    assert page["entries"][0]["entry_id"] < page["entries"][-1]["entry_id"]
+    for entry in page["entries"]:
+        debits = sum(p["debit"] for p in entry["postings"])
+        assert debits == pytest.approx(sum(p["credit"] for p in entry["postings"]))
+
+    for path in ("equity", "drawdown", "trades", "positions", "ledger"):
+        assert client.get(f"{API}/runs/r-20240101-000000-abcdef/{path}").status_code == 404
+
+
+def test_listing_filters_pages_and_rebuilds_the_index(client: TestClient) -> None:
+    sma = start_run(client)
+    hold = start_run(client, strategy="buy_and_hold")
+    page = client.get(f"{API}/runs", params={"limit": 1}).json()
+    assert page["total"] == 2 and [r["run_id"] for r in page["items"]] == [hold]
+    second = client.get(f"{API}/runs", params={"limit": 1, "offset": 1}).json()
+    assert [r["run_id"] for r in second["items"]] == [sma]
+    only = client.get(f"{API}/runs", params={"strategy": "sma_cross"}).json()
+    assert [r["run_id"] for r in only["items"]] == [sma]
+    family = client.get(f"{API}/runs/{sma}").json()["assumptions"]["research_family"]
+    assert client.get(f"{API}/runs", params={"family": family}).json()["total"] == 1
+
+    # Runs stored before the index existed are indexed at startup, once.
+    store = client.app.state.run_service.store  # type: ignore[attr-defined]
+    with store.db.write() as conn:
+        conn.exec_driver_sql("DELETE FROM runs")
+    assert client.get(f"{API}/runs").json()["total"] == 0
+    assert store.sync_index() == 2 and store.sync_index() == 0
+    assert client.get(f"{API}/runs").json()["total"] == 2

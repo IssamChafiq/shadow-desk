@@ -334,6 +334,115 @@
         "title": "CoverageResponse",
         "type": "object"
       },
+      "DrawdownSeries": {
+        "description": "Distance below the running peak, as a negative fraction (-0.2 = 20 % below).",
+        "properties": {
+          "benchmark_drawdown": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Benchmark Drawdown",
+            "type": "array"
+          },
+          "drawdown": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Drawdown",
+            "type": "array"
+          },
+          "sessions": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Sessions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions",
+          "drawdown",
+          "benchmark_drawdown"
+        ],
+        "title": "DrawdownSeries",
+        "type": "object"
+      },
+      "EquitySeries": {
+        "description": "The run's daily book, column by column (one value per session).",
+        "properties": {
+          "benchmark_equity": {
+            "description": "Buy-and-hold benchmark through the same engine and costs (null if none).",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Benchmark Equity",
+            "type": "array"
+          },
+          "cash": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Cash",
+            "type": "array"
+          },
+          "equity": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Equity",
+            "type": "array"
+          },
+          "gross_exposure": {
+            "description": "Sum of |position value| / equity.",
+            "items": {
+              "type": "number"
+            },
+            "title": "Gross Exposure",
+            "type": "array"
+          },
+          "net_exposure": {
+            "description": "Sum of position value / equity.",
+            "items": {
+              "type": "number"
+            },
+            "title": "Net Exposure",
+            "type": "array"
+          },
+          "sessions": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Sessions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions",
+          "equity",
+          "cash",
+          "gross_exposure",
+          "net_exposure",
+          "benchmark_equity"
+        ],
+        "title": "EquitySeries",
+        "type": "object"
+      },
       "EventLevel": {
         "enum": [
           "info",
@@ -341,6 +450,15 @@
           "error"
         ],
         "title": "EventLevel",
+        "type": "string"
+      },
+      "EventType": {
+        "enum": [
+          "log",
+          "progress",
+          "state"
+        ],
+        "title": "EventType",
         "type": "string"
       },
       "ExcludedSymbol": {
@@ -652,11 +770,29 @@
             "title": "Python Version",
             "type": "string"
           },
+          "queued_jobs": {
+            "default": 0,
+            "description": "Jobs waiting for the worker.",
+            "title": "Queued Jobs",
+            "type": "integer"
+          },
+          "running_jobs": {
+            "default": 0,
+            "description": "Jobs the worker is running now.",
+            "title": "Running Jobs",
+            "type": "integer"
+          },
           "status": {
             "const": "ok",
             "default": "ok",
             "title": "Status",
             "type": "string"
+          },
+          "worker_online": {
+            "default": false,
+            "description": "A job worker sent a heartbeat recently; queued jobs wait while it is false.",
+            "title": "Worker Online",
+            "type": "boolean"
           }
         },
         "required": [
@@ -691,16 +827,49 @@
             "title": "At",
             "type": "string"
           },
+          "id": {
+            "description": "Increasing id; the SSE event id.",
+            "title": "Id",
+            "type": "integer"
+          },
           "level": {
             "$ref": "#/components/schemas/EventLevel"
           },
           "message": {
             "title": "Message",
             "type": "string"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fraction done after this event.",
+            "title": "Progress"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "New state, on state events."
+          },
+          "type": {
+            "$ref": "#/components/schemas/EventType"
           }
         },
         "required": [
+          "id",
           "at",
+          "type",
           "level",
           "message"
         ],
@@ -731,6 +900,7 @@
             "title": "Error"
           },
           "events": {
+            "description": "The latest events, oldest first (empty in job lists).",
             "items": {
               "$ref": "#/components/schemas/JobEvent"
             },
@@ -756,6 +926,9 @@
           "kind": {
             "title": "Kind",
             "type": "string"
+          },
+          "lane": {
+            "$ref": "#/components/schemas/Lane"
           },
           "progress": {
             "description": "Fraction done, 0 to 1.",
@@ -800,6 +973,7 @@
           "id",
           "kind",
           "title",
+          "lane",
           "state",
           "progress",
           "created_at"
@@ -817,6 +991,70 @@
         ],
         "title": "JobState",
         "type": "string"
+      },
+      "JournalEntryOut": {
+        "properties": {
+          "entry_id": {
+            "title": "Entry Id",
+            "type": "integer"
+          },
+          "memo": {
+            "title": "Memo",
+            "type": "string"
+          },
+          "postings": {
+            "items": {
+              "$ref": "#/components/schemas/PostingOut"
+            },
+            "title": "Postings",
+            "type": "array"
+          },
+          "session": {
+            "format": "date",
+            "title": "Session",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry_id",
+          "session",
+          "memo",
+          "postings"
+        ],
+        "title": "JournalEntryOut",
+        "type": "object"
+      },
+      "Lane": {
+        "description": "Jobs in one lane share a concurrency limit (see ``docs/JOBS.md``).",
+        "enum": [
+          "compute",
+          "data"
+        ],
+        "title": "Lane",
+        "type": "string"
+      },
+      "LedgerPage": {
+        "description": "Double-entry journal of the run, in posting order.",
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/JournalEntryOut"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "total": {
+            "description": "Journal entries in the run.",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "entries"
+        ],
+        "title": "LedgerPage",
+        "type": "object"
       },
       "Metrics": {
         "description": "Every metric of one run. Fractions, not percentages (0.12 = 12 %).",
@@ -1140,6 +1378,96 @@
           }
         },
         "title": "Metrics",
+        "type": "object"
+      },
+      "PositionOut": {
+        "properties": {
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          },
+          "weight": {
+            "description": "Share of equity, negative when short.",
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "symbol",
+          "quantity",
+          "price",
+          "value",
+          "weight"
+        ],
+        "title": "PositionOut",
+        "type": "object"
+      },
+      "PositionsOn": {
+        "description": "Holdings at the close of one session.",
+        "properties": {
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/PositionOut"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "session": {
+            "format": "date",
+            "title": "Session",
+            "type": "string"
+          },
+          "sessions": {
+            "description": "Every session of the run (for a date picker).",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Sessions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "session",
+          "sessions",
+          "positions"
+        ],
+        "title": "PositionsOn",
+        "type": "object"
+      },
+      "PostingOut": {
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "credit": {
+            "title": "Credit",
+            "type": "number"
+          },
+          "debit": {
+            "title": "Debit",
+            "type": "number"
+          }
+        },
+        "required": [
+          "account",
+          "debit",
+          "credit"
+        ],
+        "title": "PostingOut",
         "type": "object"
       },
       "PriceBasis": {
@@ -1763,6 +2091,29 @@
         "title": "RunDetail",
         "type": "object"
       },
+      "RunPage": {
+        "description": "One page of stored runs, most recent first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RunSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "description": "Runs matching the filters, on all pages.",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "RunPage",
+        "type": "object"
+      },
       "RunRequest": {
         "additionalProperties": false,
         "description": "A backtest request. Exactly one of ``universe`` and ``symbols``.",
@@ -2215,6 +2566,71 @@
         "title": "SymbolCoverageOut",
         "type": "object"
       },
+      "TradeOut": {
+        "description": "A fill and the reason of the decision behind it.",
+        "properties": {
+          "commission": {
+            "title": "Commission",
+            "type": "number"
+          },
+          "decided_on": {
+            "description": "Session whose data produced the decision.",
+            "format": "date",
+            "title": "Decided On",
+            "type": "string"
+          },
+          "fill_price": {
+            "description": "Price paid or received, slippage included.",
+            "title": "Fill Price",
+            "type": "number"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "number"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "reference_price": {
+            "description": "Price before slippage (open or close).",
+            "title": "Reference Price",
+            "type": "number"
+          },
+          "session": {
+            "description": "Session the order filled in.",
+            "format": "date",
+            "title": "Session",
+            "type": "string"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "slippage_cost": {
+            "title": "Slippage Cost",
+            "type": "number"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "decided_on",
+          "symbol",
+          "side",
+          "quantity",
+          "reference_price",
+          "fill_price",
+          "commission",
+          "slippage_cost",
+          "reason"
+        ],
+        "title": "TradeOut",
+        "type": "object"
+      },
       "UniverseKind": {
         "enum": [
           "etf",
@@ -2589,7 +3005,7 @@
     },
     "/api/v1/data/refresh": {
       "post": {
-        "description": "Start a background ingest job; poll ``GET /jobs/{id}`` for progress.",
+        "description": "Queue an ingest job; follow it with ``GET /jobs/{id}/events`` (SSE) or ``GET /jobs/{id}``.",
         "operationId": "refreshData",
         "requestBody": {
           "content": {
@@ -2873,7 +3289,7 @@
     },
     "/api/v1/health": {
       "get": {
-        "description": "Liveness probe with code version and data freshness.",
+        "description": "Liveness probe with code version, data freshness and the job worker's status.",
         "operationId": "getHealth",
         "responses": {
           "200": {
@@ -2935,7 +3351,7 @@
     },
     "/api/v1/jobs": {
       "get": {
-        "description": "Most recent jobs first (in-process).",
+        "description": "Most recent jobs first, without their events (``GET /jobs/{id}`` has them).",
         "operationId": "listJobs",
         "parameters": [
           {
@@ -2948,6 +3364,43 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Only jobs in these states.",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/JobState"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only jobs in these states.",
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
             }
           }
         ],
@@ -3015,6 +3468,7 @@
     },
     "/api/v1/jobs/{job_id}": {
       "get": {
+        "description": "A job with its latest events.",
         "operationId": "getJob",
         "parameters": [
           {
@@ -3158,20 +3612,180 @@
         ]
       }
     },
+    "/api/v1/jobs/{job_id}/events": {
+      "get": {
+        "description": "Live progress of a job as Server-Sent Events.\n\nEach event's ``data`` is a ``JobEvent`` and its SSE ``event`` field is the\nevent type (``log``, ``progress`` or ``state``). The stream replays events\nafter ``Last-Event-ID`` (or ``after``), follows the job live, and ends after\nthe event that moves the job to a final state.",
+        "operationId": "streamJobEvents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Start after this event id.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Start after this event id.",
+              "minimum": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Resume after this event (sent by browsers).",
+            "in": "header",
+            "name": "Last-Event-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Resume after this event (sent by browsers).",
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "description": "Server-Sent Events; each event's data is a JSON JobEvent and its event name the event type.",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Stream Job Events",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
     "/api/v1/runs": {
       "get": {
         "description": "Stored runs, most recent first.",
         "operationId": "listRuns",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "strategy",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Strategy"
+            }
+          },
+          {
+            "description": "Research family (strategy:universe).",
+            "in": "query",
+            "name": "family",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Research family (strategy:universe).",
+              "title": "Family"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/RunSummary"
-                  },
-                  "title": "Response Listruns",
-                  "type": "array"
+                  "$ref": "#/components/schemas/RunPage"
                 }
               }
             },
@@ -3224,7 +3838,7 @@
         ]
       },
       "post": {
-        "description": "Validate a backtest request and start it as a job; the job result holds the ``run_id``.",
+        "description": "Validate a backtest request and queue it; the job result holds the ``run_id``.",
         "operationId": "createRun",
         "requestBody": {
           "content": {
@@ -3362,6 +3976,433 @@
           }
         },
         "summary": "Get Run",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/runs/{run_id}/drawdown": {
+      "get": {
+        "description": "Underwater curve of the run and of its benchmark.",
+        "operationId": "getRunDrawdown",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawdownSeries"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Run Drawdown",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/runs/{run_id}/equity": {
+      "get": {
+        "description": "Equity, cash, exposure and benchmark equity at every session's close.",
+        "operationId": "getRunEquity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EquitySeries"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Run Equity",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/runs/{run_id}/ledger": {
+      "get": {
+        "description": "Journal entries with their postings, in posting order.",
+        "operationId": "getRunLedger",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Run Ledger",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/runs/{run_id}/positions": {
+      "get": {
+        "description": "Holdings at the close of a session (the latest session on or before ``on``).",
+        "operationId": "getRunPositions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Session; defaults to the last one of the run.",
+            "in": "query",
+            "name": "on",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Session; defaults to the last one of the run.",
+              "title": "On"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionsOn"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Run Positions",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/v1/runs/{run_id}/trades": {
+      "get": {
+        "description": "Every fill, oldest first, with the reason of the decision behind it.",
+        "operationId": "getRunTrades",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "symbol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Symbol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TradeOut"
+                  },
+                  "title": "Response Getruntrades",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Run Trades",
         "tags": [
           "runs"
         ]

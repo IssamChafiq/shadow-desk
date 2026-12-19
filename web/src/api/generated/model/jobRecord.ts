@@ -7,15 +7,18 @@
 import type { JobEvent } from './jobEvent';
 import type { JobRecordResult } from './jobRecordResult';
 import type { JobState } from './jobState';
+import type { Lane } from './lane';
 
 export interface JobRecord {
   cancel_requested?: boolean;
   created_at: string;
   error?: string | null;
+  /** The latest events, oldest first (empty in job lists). */
   events?: JobEvent[];
   finished_at?: string | null;
   id: string;
   kind: string;
+  lane: Lane;
   /**
      * Fraction done, 0 to 1.
      * @minimum 0

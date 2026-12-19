@@ -7,22 +7,28 @@ from typing import Annotated, cast
 from fastapi import Depends, Request
 
 from shadowdesk.data.service import DataService
-from shadowdesk.jobs.runner import JobRunner
+from shadowdesk.jobs.queue import JobQueue
 from shadowdesk.runs.service import RunService
+from shadowdesk.settings import Settings
 
 
 def get_data_service(request: Request) -> DataService:
     return cast(DataService, request.app.state.data_service)
 
 
-def get_job_runner(request: Request) -> JobRunner:
-    return cast(JobRunner, request.app.state.job_runner)
+def get_job_queue(request: Request) -> JobQueue:
+    return cast(JobQueue, request.app.state.job_queue)
 
 
 def get_run_service(request: Request) -> RunService:
     return cast(RunService, request.app.state.run_service)
 
 
+def get_app_settings(request: Request) -> Settings:
+    return cast(Settings, request.app.state.settings)
+
+
 DataServiceDep = Annotated[DataService, Depends(get_data_service)]
-JobRunnerDep = Annotated[JobRunner, Depends(get_job_runner)]
+JobQueueDep = Annotated[JobQueue, Depends(get_job_queue)]
 RunServiceDep = Annotated[RunService, Depends(get_run_service)]
+SettingsDep = Annotated[Settings, Depends(get_app_settings)]

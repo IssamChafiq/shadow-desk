@@ -2,34 +2,31 @@
 
 from __future__ import annotations
 
-import datetime as dt
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import structlog
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.telemetry import TelemetryConfig
 
 from shadowdesk import __version__
 from shadowdesk.api.problems import install_problem_handlers
 from shadowdesk.api.routers import data, health, jobs, runs, strategies, universes
 from shadowdesk.api.schemas.problem import ProblemDetail
-from shadowdesk.core.execution import ExecutionConfig
 from shadowdesk.data.ingest import Clock
-from shadowdesk.data.providers import build_providers
-from shadowdesk.data.quality import QualityRepository
-from shadowdesk.data.service import DataService, ProviderFactory
-from shadowdesk.data.store import MarketDataStore
-from shadowdesk.data.universes import UniverseRegistry
-from shadowdesk.jobs.runner import JobRunner
+from shadowdesk.data.service import ProviderFactory
+from shadowdesk.jobs.handlers import execute_job
+from shadowdesk.jobs.worker import Worker
 from shadowdesk.log import configure_logging, get_logger
-from shadowdesk.runs.service import RunService
-from shadowdesk.runs.store import RunStore
-from shadowdesk.settings import CONFIG_DIR, PROJECT_ROOT, Settings, get_settings
+from shadowdesk.services import build_data_service, build_services
+from shadowdesk.settings import PROJECT_ROOT, get_settings
 
 API_PREFIX = "/api/v1"
 
@@ -44,6 +41,13 @@ PROBLEM_RESPONSES: dict[int | str, dict[str, Any]] = {
     )
 }
 REQUEST_ID_HEADER = "X-Request-ID"
+NO_TELEMETRY: TelemetryConfig = {
+    "tracing": False,
+    "metrics": False,
+    "logs": False,
+    "operation_spans": False,
+    "auto_configure": False,
+}
 WEB_DIST = PROJECT_ROOT / "web" / "dist"
 
 log = get_logger(__name__)
@@ -81,29 +85,35 @@ def _mount_web(app: FastAPI, dist: Path) -> None:
         return FileResponse(index)
 
 
-def _utc_now() -> dt.datetime:
-    return dt.datetime.now(dt.UTC)
+def _openapi_31_event_streams(app: FastAPI) -> None:
+    """Describe SSE responses in plain OpenAPI 3.1.
+
+    FastAPI writes ``itemSchema`` (OpenAPI 3.2) for ``text/event-stream``, which
+    the client generator rejects. The stream is consumed with ``EventSource``,
+    not the generated client, so the response is declared as text whose events
+    carry a ``JobEvent`` as JSON ``data``.
+    """
+    build = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        schema = build()
+        for operations in schema.get("paths", {}).values():
+            for operation in operations.values():
+                for response in operation.get("responses", {}).values():
+                    stream = response.get("content", {}).get("text/event-stream")
+                    if stream is not None and "itemSchema" in stream:
+                        del stream["itemSchema"]
+                        stream["schema"] = {
+                            "type": "string",
+                            "description": "Server-Sent Events; each event's data is a "
+                            "JSON JobEvent and its event name the event type.",
+                        }
+        return schema
+
+    app.openapi = openapi  # type: ignore[method-assign]
 
 
-def build_data_service(
-    settings: Settings,
-    *,
-    providers: ProviderFactory | None = None,
-    clock: Clock | None = None,
-    universes_dir: Path | None = None,
-) -> DataService:
-    data_dir = settings.paths.data_dir
-    store = MarketDataStore(data_dir, settings.data.providers)
-    return DataService(
-        store=store,
-        quality=QualityRepository(store.quality_path, data_dir / "quality"),
-        universes=UniverseRegistry(
-            universes_dir or CONFIG_DIR / "universes", settings.paths.user_universes_dir
-        ),
-        providers=providers or (lambda: build_providers(settings)),
-        settings=settings.data,
-        clock=clock or _utc_now,
-    )
+WorkerMode = Literal["external", "embedded"]
 
 
 def create_app(
@@ -111,16 +121,40 @@ def create_app(
     *,
     providers: ProviderFactory | None = None,
     clock: Clock | None = None,
+    worker: WorkerMode = "external",
 ) -> FastAPI:
-    """Build the API. ``providers`` and ``clock`` are injectable so tests stay offline."""
+    """Build the API.
+
+    Jobs are queued in SQLite and run by ``shadowdesk worker`` (``external``,
+    the default). ``embedded`` runs the same worker loop on threads inside the
+    API process, for tests. ``providers`` and ``clock`` are injectable so tests
+    stay offline.
+    """
     settings = get_settings()
     configure_logging(settings.paths.logs_dir)
-    job_runner = JobRunner()
+    services = build_services(settings, providers=providers, clock=clock)
+    services.runs.store.sync_index()
+    embedded: Worker | None = None
+    if worker == "embedded":
+        embedded = Worker(
+            services.queue,
+            settings=settings.worker,
+            execute=partial(execute_job, services),
+            executor=ThreadPoolExecutor(
+                max_workers=settings.worker.processes + 1, thread_name_prefix="job"
+            ),
+        )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        yield
-        job_runner.shutdown()
+        if embedded is not None:
+            embedded.start()
+        try:
+            yield
+        finally:
+            if embedded is not None:
+                embedded.stop()
+            services.close()
 
     app = FastAPI(
         lifespan=lifespan,
@@ -130,16 +164,15 @@ def create_app(
         openapi_url=f"{API_PREFIX}/openapi.json",
         docs_url=f"{API_PREFIX}/docs",
         redoc_url=None,
+        # No telemetry: FastAPI's OpenTelemetry hooks stay off.
+        telemetry=NO_TELEMETRY,
     )
-    app.state.job_runner = job_runner
-    data_service = build_data_service(settings, providers=providers, clock=clock)
-    app.state.data_service = data_service
-    app.state.run_service = RunService(
-        data=data_service,
-        store=RunStore(settings.paths.results_dir / "runs"),
-        default_execution=lambda: ExecutionConfig.from_costs(settings.costs),
-        clock=clock or _utc_now,
-    )
+    app.state.settings = settings
+    app.state.services = services
+    app.state.job_queue = services.queue
+    app.state.data_service = services.data
+    app.state.run_service = services.runs
+    _openapi_31_event_streams(app)
     install_problem_handlers(app)
     app.middleware("http")(_request_context)
 
@@ -157,3 +190,6 @@ def create_app(
 
     log.info("api_created", version=__version__, host=settings.api.host, port=settings.api.port)
     return app
+
+
+__all__ = ["build_data_service", "create_app"]

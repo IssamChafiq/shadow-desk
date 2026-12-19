@@ -47,7 +47,7 @@ from shadowdesk.data.schema import ActionType, PriceBasis
 from shadowdesk.data.service import DataService
 from shadowdesk.engines.base import EngineRequest, RunResult, RunStoppedError
 from shadowdesk.engines.reference import ReferenceEngine
-from shadowdesk.jobs.runner import EventLevel, JobCancelledError, JobContext, JobFn
+from shadowdesk.jobs.models import EventLevel, JobCancelledError, ProgressSink
 from shadowdesk.runs.models import (
     BenchmarkResult,
     CostTotals,
@@ -67,7 +67,6 @@ from shadowdesk.strategies.sdk import (
 )
 
 Clock = Callable[[], dt.datetime]
-Report = Callable[[str, float | None, EventLevel], None]
 
 
 class RunSetupError(ValueError):
@@ -240,19 +239,24 @@ class RunService:
     def execute(
         self,
         prepared: PreparedRun,
-        *,
-        report: Report | None = None,
-        should_stop: Callable[[], bool] | None = None,
+        ctx: ProgressSink | None = None,
     ) -> RunRecord:
+        """Run the engine and the benchmark, compute metrics and store the run.
+
+        The run's trial number is allocated by the store when it is saved, so
+        runs finishing at the same time in different processes never share one.
+        """
         started = time.perf_counter()
         created = self.clock()
         config = prepared.config
 
-        def say(
-            message: str, progress: float | None = None, level: EventLevel = EventLevel.INFO
-        ) -> None:
-            if report is not None:
-                report(message, progress, level)
+        def say(message: str, progress: float | None = None) -> None:
+            if ctx is not None:
+                ctx.report(message, progress=progress)
+
+        def simulated(fraction: float, day: str) -> None:
+            if ctx is not None:
+                ctx.progress(0.05 + 0.75 * fraction, f"Simulated through {day}")
 
         last = prepared.sessions[-1]
         say(
@@ -275,8 +279,8 @@ class RunService:
                 price_basis=config.price_basis,
                 initial_capital_cents=capital,
                 start_index=start_index,
-                on_progress=lambda p, day: say(f"Simulated through {day}", 0.05 + 0.75 * p),
-                should_stop=should_stop,
+                on_progress=simulated,
+                should_stop=(lambda: ctx.cancel_requested) if ctx is not None else None,
             )
         )
         warnings += result.warnings
@@ -297,8 +301,6 @@ class RunService:
                 )
 
         say("Computing metrics", 0.9)
-        family = config.research_family
-        trial_count = self.store.count_family(family) + 1
         metrics = self._metrics(result, config, benchmark_curve)
         snapshot_symbols = list(prepared.symbols)
         if benchmark is not None:
@@ -323,7 +325,7 @@ class RunService:
             warmup_sessions=prepared.warmup_sessions,
             initial_capital=capital / 100,
             final_equity=result.final_equity_cents / 100,
-            assumptions=_assumptions(config, trial_count),
+            assumptions=_assumptions(config, trial_count=0),  # set by the store on save
             metrics=metrics,
             benchmark=benchmark,
             costs=CostTotals(
@@ -337,8 +339,7 @@ class RunService:
             warnings=warnings,
         )
         say("Saving results", 0.97)
-        self.store.save(record, result_frames(result, benchmark_curve))
-        return record
+        return self.store.save(record, result_frames(result, benchmark_curve))
 
     def _coverage_warnings(self, panel: MarketPanel, start_index: int, warnings: list[str]) -> None:
         closes = panel.raw["close"]
@@ -418,36 +419,27 @@ class RunService:
 
     # ------------------------------------------------------------- job
 
-    def job(self, config: RunConfig) -> JobFn:
-        """Validate now (errors surface as 422), execute later in the job runner."""
+    def run_job(self, config: RunConfig, ctx: ProgressSink) -> dict[str, Any]:
+        """The ``backtest`` job: prepare again (the data may have changed since submit), run."""
         prepared = self.prepare(config)
-
-        def run(ctx: JobContext) -> dict[str, Any]:
-            def report(message: str, progress: float | None, level: EventLevel) -> None:
-                ctx.report(message, progress=progress, level=level)
-
-            ctx.report(
-                f"Backtest {prepared.config.strategy} on {len(prepared.symbols)} symbol(s), "
-                f"{prepared.sessions[0]} to {prepared.sessions[-1]}",
-                progress=0.0,
-            )
-            for item in prepared.excluded:
-                ctx.report(f"{item.symbol} excluded: {item.reason}", level=EventLevel.WARN)
-            try:
-                record = self.execute(
-                    prepared, report=report, should_stop=lambda: ctx.cancel_requested
-                )
-            except RunStoppedError as exc:
-                raise JobCancelledError from exc
-            m = record.metrics
-            summary = (
-                f"Run {record.run_id}: final equity {record.final_equity:,.2f}"
-                + (f", CAGR {m.cagr:.2%}" if m.cagr is not None else "")
-                + (f", Sharpe {m.sharpe:.2f}" if m.sharpe is not None else "")
-                + f" (trial {record.assumptions.trial_count}"
-                + f" of {record.assumptions.research_family})"
-            )
-            ctx.report(summary, progress=1.0)
-            return {"run_id": record.run_id, "summary": summary}
-
-        return run
+        ctx.report(
+            f"Backtest {prepared.config.strategy} on {len(prepared.symbols)} symbol(s), "
+            f"{prepared.sessions[0]} to {prepared.sessions[-1]}",
+            progress=0.0,
+        )
+        for item in prepared.excluded:
+            ctx.report(f"{item.symbol} excluded: {item.reason}", level=EventLevel.WARN)
+        try:
+            record = self.execute(prepared, ctx=ctx)
+        except RunStoppedError as exc:
+            raise JobCancelledError from exc
+        m = record.metrics
+        summary = (
+            f"Run {record.run_id}: final equity {record.final_equity:,.2f}"
+            + (f", CAGR {m.cagr:.2%}" if m.cagr is not None else "")
+            + (f", Sharpe {m.sharpe:.2f}" if m.sharpe is not None else "")
+            + f" (trial {record.assumptions.trial_count}"
+            + f" of {record.assumptions.research_family})"
+        )
+        ctx.report(summary, progress=1.0)
+        return {"run_id": record.run_id, "summary": summary}

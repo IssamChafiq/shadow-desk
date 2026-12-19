@@ -32,7 +32,7 @@ def clock() -> Clock:
 
 @pytest.fixture
 def client(provider: FakeProvider, clock: Clock) -> Iterator[TestClient]:
-    app = create_app(web_dist=None, providers=lambda: [provider], clock=clock)
+    app = create_app(web_dist=None, providers=lambda: [provider], clock=clock, worker="embedded")
     with TestClient(app) as c:
         yield c
 

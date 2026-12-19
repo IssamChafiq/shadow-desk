@@ -57,14 +57,76 @@ def openapi(
 
 
 @app.command()
+def worker(
+    reload: Annotated[bool, typer.Option(help="Restart on source changes (development).")] = False,
+) -> None:
+    """Run queued jobs (backtests, data refreshes) until stopped with Ctrl+C."""
+    if reload:
+        from watchfiles import run_process
+
+        run_process(PROJECT_ROOT / "src", target=_run_worker)
+        return
+    _run_worker()
+
+
+def _run_worker() -> None:
+    import signal
+    import threading
+
+    from shadowdesk.jobs.worker import process_worker
+    from shadowdesk.log import configure_logging
+    from shadowdesk.services import build_services
+
+    settings = get_settings()
+    configure_logging(settings.paths.logs_dir)
+    services = build_services(settings)
+    job_worker = process_worker(services.queue, settings.worker)
+
+    def stop(_signum: int, _frame: object) -> None:
+        job_worker.stop(timeout=0)
+
+    for name in ("SIGINT", "SIGTERM", "SIGBREAK"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop)
+    typer.echo(
+        f"Worker {job_worker.worker_id}: up to {settings.worker.processes} backtests in parallel. "
+        "Ctrl+C to stop."
+    )
+    thread = threading.Thread(target=job_worker.run, name="job-worker")
+    thread.start()
+    while thread.is_alive():
+        thread.join(0.5)  # short joins keep the main thread responsive to signals
+    services.close()
+
+
+db_app = typer.Typer(help="Application database maintenance.", no_args_is_help=True)
+app.add_typer(db_app, name="db")
+
+
+@db_app.command("upgrade")
+def db_upgrade() -> None:
+    """Apply pending migrations to the application database (``just db-migrate``)."""
+    from shadowdesk.db.engine import Database
+    from shadowdesk.db.migrate import upgrade
+
+    settings = get_settings()
+    db = Database(settings.paths.db_path)
+    try:
+        revision = upgrade(db)
+    finally:
+        db.dispose()
+    typer.echo(f"Database {settings.paths.db_path} is at revision {revision}.")
+
+
+@app.command()
 def ingest(
     universe: Annotated[str, typer.Option(help="Universe to refresh.")] = "core_etf_us",
     full: Annotated[bool, typer.Option(help="Re-download the whole history.")] = False,
 ) -> None:
     """Refresh a universe's market data (maintenance; the Data page does the same)."""
-    from shadowdesk.api.main import build_data_service
     from shadowdesk.data.ingest import IngestStatus
     from shadowdesk.log import configure_logging
+    from shadowdesk.services import build_data_service
 
     settings = get_settings()
     configure_logging(settings.paths.logs_dir)

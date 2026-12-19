@@ -14,7 +14,7 @@ from shadowdesk.data.quality import CheckStatus, QualityReport, QualityRepositor
 from shadowdesk.data.store import MarketDataStore
 from shadowdesk.data.symbols import normalize_symbol
 from shadowdesk.data.universes import UniverseRegistry
-from shadowdesk.jobs.runner import EventLevel, JobContext, JobFn
+from shadowdesk.jobs.models import EventLevel, ProgressSink
 from shadowdesk.settings import DataSettings
 
 ProviderFactory = Callable[[], Sequence[DataProvider]]
@@ -103,36 +103,32 @@ class DataService:
             clock=self.clock,
         )
 
-    def refresh_job(self, symbols: Sequence[str], *, full: bool) -> JobFn:
-        """A job that ingests ``symbols`` one by one, reporting each outcome."""
+    def refresh(self, symbols: Sequence[str], *, full: bool, ctx: ProgressSink) -> dict[str, Any]:
+        """Ingest ``symbols`` one by one, reporting each outcome (the ``data_refresh`` job)."""
         targets = [normalize_symbol(s) for s in symbols]
+        ingestor = self.ingestor()
+        mode = "full re-ingest" if full else "incremental update"
+        ctx.report(f"Refreshing {len(targets)} symbol(s), {mode}", progress=0.0)
 
-        def run(ctx: JobContext) -> dict[str, Any]:
-            ingestor = self.ingestor()
-            mode = "full re-ingest" if full else "incremental update"
-            ctx.report(f"Refreshing {len(targets)} symbol(s), {mode}", progress=0.0)
+        def progress(done: int, total: int, outcome: IngestOutcome) -> None:
+            ctx.report(_describe(outcome), progress=done / total, level=_level(outcome))
+            for message in outcome.messages:
+                ctx.report(f"{outcome.symbol}: {message}", level=EventLevel.WARN)
 
-            def progress(done: int, total: int, outcome: IngestOutcome) -> None:
-                ctx.report(_describe(outcome), progress=done / total, level=_level(outcome))
-                for message in outcome.messages:
-                    ctx.report(f"{outcome.symbol}: {message}", level=EventLevel.WARN)
-
-            outcomes = ingestor.refresh_many(
-                targets, full=full, on_progress=progress, should_stop=lambda: ctx.cancel_requested
-            )
-            ctx.raise_if_cancelled()
-            failed = [o.symbol for o in outcomes if o.status is IngestStatus.FAILED]
-            summary = f"{len(outcomes) - len(failed)} of {len(outcomes)} symbol(s) refreshed" + (
-                f"; failed: {', '.join(failed)}" if failed else ""
-            )
-            ctx.report(summary, level=EventLevel.WARN if failed else EventLevel.INFO)
-            return {
-                "summary": summary,
-                "failed": failed,
-                "outcomes": [_outcome_json(o) for o in outcomes],
-            }
-
-        return run
+        outcomes = ingestor.refresh_many(
+            targets, full=full, on_progress=progress, should_stop=lambda: ctx.cancel_requested
+        )
+        ctx.raise_if_cancelled()
+        failed = [o.symbol for o in outcomes if o.status is IngestStatus.FAILED]
+        summary = f"{len(outcomes) - len(failed)} of {len(outcomes)} symbol(s) refreshed" + (
+            f"; failed: {', '.join(failed)}" if failed else ""
+        )
+        ctx.report(summary, level=EventLevel.WARN if failed else EventLevel.INFO)
+        return {
+            "summary": summary,
+            "failed": failed,
+            "outcomes": [_outcome_json(o) for o in outcomes],
+        }
 
 
 def _describe(o: IngestOutcome) -> str:

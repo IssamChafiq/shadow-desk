@@ -6,14 +6,13 @@ import pytest
 from typer.testing import CliRunner
 
 from _support.market import FakeProvider, make_bars
-from shadowdesk import cli
-from shadowdesk.api import main
+from shadowdesk import cli, services
 
 
 def test_ingest_command_refreshes_a_universe(monkeypatch: pytest.MonkeyPatch) -> None:
     bars = make_bars(dt.date(2024, 1, 2), dt.date(2024, 3, 28))
     provider = FakeProvider(bars={"FAKEA": bars})
-    monkeypatch.setattr(main, "build_providers", lambda settings: [provider])
+    monkeypatch.setattr(services, "build_providers", lambda settings: [provider])
     runner = CliRunner()
     # A universe whose symbol the fake provider lacks: the command must fail loudly.
     result = runner.invoke(cli.app, ["ingest", "--universe", "core_etf_us"])

@@ -116,3 +116,82 @@ class RunDetail(RunRecord):
     metric_definitions: dict[str, str] = Field(
         description="Formula and plain-language meaning of each metric (UI tooltips)."
     )
+
+
+class RunPage(BaseModel):
+    """One page of stored runs, most recent first."""
+
+    total: int = Field(description="Runs matching the filters, on all pages.")
+    items: list[RunSummary]
+
+
+class EquitySeries(BaseModel):
+    """The run's daily book, column by column (one value per session)."""
+
+    sessions: list[dt.date]
+    equity: list[float]
+    cash: list[float]
+    gross_exposure: list[float] = Field(description="Sum of |position value| / equity.")
+    net_exposure: list[float] = Field(description="Sum of position value / equity.")
+    benchmark_equity: list[float | None] = Field(
+        description="Buy-and-hold benchmark through the same engine and costs (null if none)."
+    )
+
+
+class DrawdownSeries(BaseModel):
+    """Distance below the running peak, as a negative fraction (-0.2 = 20 % below)."""
+
+    sessions: list[dt.date]
+    drawdown: list[float]
+    benchmark_drawdown: list[float | None]
+
+
+class TradeOut(BaseModel):
+    """A fill and the reason of the decision behind it."""
+
+    session: dt.date = Field(description="Session the order filled in.")
+    decided_on: dt.date = Field(description="Session whose data produced the decision.")
+    symbol: str
+    side: str
+    quantity: float
+    reference_price: float = Field(description="Price before slippage (open or close).")
+    fill_price: float = Field(description="Price paid or received, slippage included.")
+    commission: float
+    slippage_cost: float
+    reason: str
+
+
+class PositionOut(BaseModel):
+    symbol: str
+    quantity: float
+    price: float
+    value: float
+    weight: float = Field(description="Share of equity, negative when short.")
+
+
+class PositionsOn(BaseModel):
+    """Holdings at the close of one session."""
+
+    session: dt.date
+    sessions: list[dt.date] = Field(description="Every session of the run (for a date picker).")
+    positions: list[PositionOut]
+
+
+class PostingOut(BaseModel):
+    account: str
+    debit: float
+    credit: float
+
+
+class JournalEntryOut(BaseModel):
+    entry_id: int
+    session: dt.date
+    memo: str
+    postings: list[PostingOut]
+
+
+class LedgerPage(BaseModel):
+    """Double-entry journal of the run, in posting order."""
+
+    total: int = Field(description="Journal entries in the run.")
+    entries: list[JournalEntryOut]

@@ -3,6 +3,7 @@ import { Keyboard, Moon, Sun } from 'lucide-react'
 import { HealthIndicator } from '@/components/layout/HealthIndicator'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { JobsDrawer } from '@/features/jobs/JobsDrawer'
 import { useTheme } from '@/lib/theme'
 
 interface TopBarProps {
@@ -19,6 +20,7 @@ export function TopBar({ onShowShortcuts }: TopBarProps) {
         Paper only
       </Badge>
       <div className="flex items-center gap-1">
+        <JobsDrawer />
         <HealthIndicator />
         <Button variant="ghost" size="icon" aria-label="Keyboard shortcuts" onClick={onShowShortcuts}>
           <Keyboard />

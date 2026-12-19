@@ -5,7 +5,7 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, HTTPException, status
 
-from shadowdesk.api.deps import DataServiceDep, JobRunnerDep
+from shadowdesk.api.deps import DataServiceDep, JobQueueDep
 from shadowdesk.api.schemas.data import (
     ActionOut,
     AdjustmentNoteOut,
@@ -22,6 +22,7 @@ from shadowdesk.api.schemas.data import (
 from shadowdesk.data.quality import CheckStatus, QualityReport
 from shadowdesk.data.schema import PriceBasis
 from shadowdesk.data.symbols import InvalidSymbolError, normalize_symbol
+from shadowdesk.jobs.handlers import DATA_REFRESH, LANES
 
 router = APIRouter(prefix="/data", tags=["data"])
 
@@ -83,8 +84,8 @@ def get_bars(
 
 
 @router.post("/refresh", operation_id="refreshData", status_code=status.HTTP_202_ACCEPTED)
-def refresh(service: DataServiceDep, jobs: JobRunnerDep, request: RefreshRequest) -> JobAccepted:
-    """Start a background ingest job; poll ``GET /jobs/{id}`` for progress."""
+def refresh(service: DataServiceDep, jobs: JobQueueDep, request: RefreshRequest) -> JobAccepted:
+    """Queue an ingest job; follow it with ``GET /jobs/{id}/events`` (SSE) or ``GET /jobs/{id}``."""
     if request.universe is not None:
         try:
             universe = service.universes.get(request.universe, request.version)
@@ -97,7 +98,10 @@ def refresh(service: DataServiceDep, jobs: JobRunnerDep, request: RefreshRequest
         target = ", ".join(symbols) if len(symbols) <= 3 else f"{len(symbols)} symbols"
     mode = "full re-ingest" if request.full else "refresh"
     job = jobs.submit(
-        "data_refresh", f"Data {mode}: {target}", service.refresh_job(symbols, full=request.full)
+        DATA_REFRESH,
+        f"Data {mode}: {target}",
+        {"symbols": list(symbols), "full": request.full},
+        LANES[DATA_REFRESH],
     )
     return JobAccepted(job_id=job.id, state=job.state)
 

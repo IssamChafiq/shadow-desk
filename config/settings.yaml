@@ -11,7 +11,8 @@ api:
 
 paths:
   var_dir: var         # relative paths resolve against the project root
-  # data, results and logs live under var_dir: var/data, var/results, var/logs
+  # data, results, logs and the app database live under var_dir:
+  # var/data, var/results, var/logs, var/db/shadowdesk.sqlite
 
 # Market data. yfinance is the primary provider, Stooq the fallback.
 data:
@@ -37,6 +38,13 @@ schedule:
   timezone: Europe/Paris
   us_session_run_time: "23:15"        # after the US close (22:00 Paris most of the year)
   euronext_session_run_time: "18:30"
+
+# Background worker: `shadowdesk worker`, started by `just dev`.
+worker:
+  processes: 3          # backtests run in parallel in this many processes
+  poll_interval_s: 0.25
+  heartbeat_s: 5        # a running job's heartbeat
+  stale_after_s: 30     # a running job silent for this long is marked failed (interrupted)
 
 features:
   ai: false                    # needs ANTHROPIC_API_KEY

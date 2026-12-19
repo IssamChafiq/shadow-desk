@@ -1,9 +1,14 @@
-"""File-based run storage: ``var/results/runs/<run_id>/``.
+"""Run storage: files for the results, SQLite for the index.
 
-Each run directory holds ``run.json`` (the :class:`RunRecord`) and one Parquet
-file per table: equity, fills, orders, targets, positions, actions and ledger.
-``run.json`` is written last, so a directory without it is an incomplete run
-and is ignored.
+Each run directory ``var/results/runs/<run_id>/`` holds ``run.json`` (the
+:class:`RunRecord`) and one Parquet file per table: equity, fills, orders,
+targets, positions, actions and ledger. ``run.json`` is written last, so a
+directory without it is an incomplete run and is ignored.
+
+The ``runs`` table indexes them for listing and filtering, and allocates each
+run's trial number within its research family. Allocation and
+insertion happen in one ``BEGIN IMMEDIATE`` transaction, so runs saved at the
+same time by different worker processes get distinct, consecutive numbers.
 """
 
 from __future__ import annotations
@@ -16,11 +21,17 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import polars as pl
+from sqlalchemy import delete, func, insert, literal_column, select, update
 
 from shadowdesk.core.ledger import JournalEntry
 from shadowdesk.data.store import atomic_write_text
+from shadowdesk.db.engine import Database
+from shadowdesk.db.models import RunIndex
 from shadowdesk.engines.base import RunResult
+from shadowdesk.log import get_logger
 from shadowdesk.runs.models import RunRecord
+
+log = get_logger(__name__)
 
 RUN_ID_RE = re.compile(r"^r-\d{8}-\d{6}-[0-9a-f]{6}$")
 TABLES = ("equity", "fills", "orders", "targets", "positions", "actions", "ledger")
@@ -153,21 +164,44 @@ def result_frames(
     }
 
 
+class IndexStatus:
+    SAVING = "saving"
+    COMPLETED = "completed"
+
+
 class RunStore:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, db: Database) -> None:
         self.root = root
+        self.db = db
 
     def path(self, run_id: str) -> Path:
         if not RUN_ID_RE.match(run_id):
             raise RunNotFoundError(run_id)
         return self.root / run_id
 
-    def save(self, record: RunRecord, frames: dict[str, pl.DataFrame]) -> None:
-        directory = self.path(record.run_id)
-        directory.mkdir(parents=True, exist_ok=True)
-        for name, frame in frames.items():
-            frame.write_parquet(directory / f"{name}.parquet")
-        atomic_write_text(record.model_dump_json(indent=2), directory / "run.json")
+    def save(self, record: RunRecord, frames: dict[str, pl.DataFrame]) -> RunRecord:
+        """Allocate the trial number, write the files, and return the stored record."""
+        trial = self._reserve(record)
+        record = record.model_copy(
+            update={"assumptions": record.assumptions.model_copy(update={"trial_count": trial})}
+        )
+        try:
+            directory = self.path(record.run_id)
+            directory.mkdir(parents=True, exist_ok=True)
+            for name, frame in frames.items():
+                frame.write_parquet(directory / f"{name}.parquet")
+            atomic_write_text(record.model_dump_json(indent=2), directory / "run.json")
+        except BaseException:
+            with self.db.write() as conn:
+                conn.execute(delete(RunIndex).where(RunIndex.run_id == record.run_id))
+            raise
+        with self.db.write() as conn:
+            conn.execute(
+                update(RunIndex)
+                .where(RunIndex.run_id == record.run_id)
+                .values(status=IndexStatus.COMPLETED)
+            )
+        return record
 
     def load(self, run_id: str) -> RunRecord:
         path = self.path(run_id) / "run.json"
@@ -181,15 +215,95 @@ class RunStore:
         self.load(run_id)  # only complete runs
         return pl.read_parquet(self.path(run_id) / f"{name}.parquet")
 
-    def list(self) -> list[RunRecord]:
-        if not self.root.is_dir():
-            return []
+    def list(
+        self,
+        *,
+        strategy: str | None = None,
+        family: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[RunRecord]:
+        """Stored runs, most recent first."""
+        query = select(RunIndex.run_id).where(RunIndex.status == IndexStatus.COMPLETED)
+        if strategy:
+            query = query.where(RunIndex.strategy == strategy)
+        if family:
+            query = query.where(RunIndex.research_family == family)
+        query = query.order_by(RunIndex.created_at.desc(), literal_column("rowid").desc())
+        with self.db.read() as conn:
+            ids = list(conn.execute(query.limit(limit).offset(offset)).scalars())
         records = []
-        for directory in self.root.iterdir():
-            if RUN_ID_RE.match(directory.name) and (directory / "run.json").is_file():
-                records.append(self.load(directory.name))
-        records.sort(key=lambda r: r.created_at, reverse=True)
+        for run_id in ids:
+            try:
+                records.append(self.load(run_id))
+            except RunNotFoundError:
+                log.warning("run_index_orphan", run_id=run_id)
         return records
 
+    def count(self, *, strategy: str | None = None, family: str | None = None) -> int:
+        query = select(func.count()).where(RunIndex.status == IndexStatus.COMPLETED)
+        if strategy:
+            query = query.where(RunIndex.strategy == strategy)
+        if family:
+            query = query.where(RunIndex.research_family == family)
+        with self.db.read() as conn:
+            return int(conn.execute(query).scalar_one())
+
     def count_family(self, family: str) -> int:
-        return sum(1 for r in self.list() if r.assumptions.research_family == family)
+        return self.count(family=family)
+
+    def sync_index(self) -> int:
+        """Index run directories written before the database existed; idempotent."""
+        if not self.root.is_dir():
+            return 0
+        with self.db.read() as conn:
+            known = set(conn.execute(select(RunIndex.run_id)).scalars())
+        added = 0
+        for directory in sorted(self.root.iterdir()):
+            if directory.name in known or not RUN_ID_RE.match(directory.name):
+                continue
+            if not (directory / "run.json").is_file():
+                continue
+            record = self.load(directory.name)
+            with self.db.write() as conn:
+                conn.execute(
+                    insert(RunIndex).values(
+                        **self._index_values(record),
+                        trial_number=record.assumptions.trial_count,
+                        status=IndexStatus.COMPLETED,
+                    )
+                )
+            added += 1
+        if added:
+            log.info("run_index_synced", added=added)
+        return added
+
+    # ------------------------------------------------------------------ internals
+
+    @staticmethod
+    def _index_values(record: RunRecord) -> dict[str, object]:
+        return {
+            "run_id": record.run_id,
+            "created_at": record.created_at,
+            "strategy": record.config.strategy,
+            "research_family": record.assumptions.research_family,
+            "universe": record.universe.name if record.universe else None,
+            "engine": record.assumptions.engine,
+            "price_basis": record.assumptions.price_basis.value,
+            "config_hash": record.config_hash,
+            "sharpe": record.metrics.sharpe,
+        }
+
+    def _reserve(self, record: RunRecord) -> int:
+        family = record.assumptions.research_family
+        with self.db.write() as conn:
+            taken = conn.execute(
+                select(func.count()).where(RunIndex.research_family == family)
+            ).scalar_one()
+            trial = int(taken) + 1
+            conn.execute(
+                insert(RunIndex).values(
+                    **self._index_values(record), trial_number=trial, status=IndexStatus.SAVING
+                )
+            )
+        return trial

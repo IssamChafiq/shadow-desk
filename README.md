@@ -14,9 +14,9 @@ A local, single-user quantitative trading laboratory for end-of-day data. It bac
 
 ```sh
 just setup   # install Python and web dependencies, pre-commit hooks
-just dev     # API on http://127.0.0.1:8000, UI on http://127.0.0.1:5173
-just start   # production build of the UI, served by the API on http://127.0.0.1:8000
+just dev     # 3 processes: API on http://127.0.0.1:8000, job worker, UI on http://127.0.0.1:5173
+just start   # production build of the UI, served by the API on http://127.0.0.1:8000, plus the worker
 just check   # lint, types, tests (the gate for every commit)
 ```
 
-The API binds to `127.0.0.1` only.
+The API binds to `127.0.0.1` only. Backtests and data refreshes run in the worker; see `docs/JOBS.md`.

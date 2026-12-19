@@ -5,9 +5,18 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EventLevel } from './eventLevel';
+import type { EventType } from './eventType';
+import type { JobState } from './jobState';
 
 export interface JobEvent {
   at: string;
+  /** Increasing id; the SSE event id. */
+  id: number;
   level: EventLevel;
   message: string;
+  /** Fraction done after this event. */
+  progress?: number | null;
+  /** New state, on state events. */
+  state?: JobState | null;
+  type: EventType;
 }

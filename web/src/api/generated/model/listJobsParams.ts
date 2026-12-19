@@ -4,6 +4,7 @@
  * Shadow Desk API
  * OpenAPI spec version: 0.1.0
  */
+import type { JobState } from './jobState';
 
 export type ListJobsParams = {
   /**
@@ -11,4 +12,7 @@ export type ListJobsParams = {
    * @maximum 200
    */
   limit?: number;
+  /** Only jobs in these states. */
+  state?: JobState[] | null;
+  kind?: string | null;
 };

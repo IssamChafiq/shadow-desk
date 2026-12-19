@@ -17,7 +17,7 @@ from shadowdesk.settings import get_settings
 
 @pytest.fixture
 def app() -> FastAPI:
-    return create_app(web_dist=None)
+    return create_app(web_dist=None, worker="embedded")
 
 
 @pytest.fixture
@@ -93,7 +93,7 @@ def test_spa_fallback_serves_index_but_not_for_api(tmp_path: Path) -> None:
     (dist / "index.html").write_text("<!doctype html><title>shell</title>", encoding="utf-8")
     (dist / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
     (dist / "favicon.svg").write_text("<svg/>", encoding="utf-8")
-    client = TestClient(create_app(web_dist=dist))
+    client = TestClient(create_app(web_dist=dist, worker="embedded"))
 
     assert "shell" in client.get("/lab").text
     assert "shell" in client.get("/runs/42").text

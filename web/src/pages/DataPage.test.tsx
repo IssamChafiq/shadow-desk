@@ -92,6 +92,7 @@ const REPORT = {
 const JOB = {
   id: 'job1',
   kind: 'data_refresh',
+  lane: 'data',
   title: 'Data refresh: core_etf_us v1',
   state: 'succeeded',
   progress: 1,
@@ -99,7 +100,7 @@ const JOB = {
   started_at: '2026-12-18T22:00:00Z',
   finished_at: '2026-12-18T22:00:05Z',
   cancel_requested: false,
-  events: [{ at: '2026-12-18T22:00:01Z', level: 'info', message: 'FAKEA: 1 new bar(s), incremental' }],
+  events: [{ id: 1, type: 'log', at: '2026-12-18T22:00:01Z', level: 'info', message: 'FAKEA: 1 new bar(s), incremental' }],
   result: { failed: [] },
   error: null,
 }
@@ -173,7 +174,7 @@ describe('Data page', () => {
     const user = userEvent.setup()
     renderData()
     await user.click(await screen.findByRole('button', { name: /Refresh universe/ }))
-    const panel = await screen.findByLabelText('Data job')
+    const panel = await screen.findByLabelText('Job Data refresh: core_etf_us v1')
     expect(within(panel).getByText('Data refresh: core_etf_us v1')).toBeInTheDocument()
     expect(within(panel).getByText('FAKEA: 1 new bar(s), incremental')).toBeInTheDocument()
     const refreshCall = fetchMock.mock.calls.find(([url]) => String(url) === '/api/v1/data/refresh')

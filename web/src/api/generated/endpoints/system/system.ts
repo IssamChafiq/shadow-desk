@@ -86,7 +86,7 @@ export const getGetHealthUrl = () => {
 }
 
 /**
- * Liveness probe with code version and data freshness.
+ * Liveness probe with code version, data freshness and the job worker's status.
  * @summary Get Health
  */
 export const getHealth = async ( options?: RequestInit): Promise<getHealthResponse> => {
@@ -142,7 +142,7 @@ export type GetHealthQueryError = ProblemDetail
 
 
 /**
- * Liveness probe with code version and data freshness.
+ * Liveness probe with code version, data freshness and the job worker's status.
  * @summary Get Health
  */
 export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ProblemDetail>(
@@ -156,7 +156,7 @@ export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TErr
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError> }
 /**
- * Liveness probe with code version and data freshness.
+ * Liveness probe with code version, data freshness and the job worker's status.
  * @summary Get Health
  */
 export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ProblemDetail>(
@@ -170,7 +170,7 @@ export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TErr
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError> }
 /**
- * Liveness probe with code version and data freshness.
+ * Liveness probe with code version, data freshness and the job worker's status.
  * @summary Get Health
  */
 export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ProblemDetail>(
@@ -178,7 +178,7 @@ export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TErr
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getHealth>>, TError> }
 /**
- * Liveness probe with code version and data freshness.
+ * Liveness probe with code version, data freshness and the job worker's status.
  * @summary Get Health
  */
 export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = ProblemDetail>(

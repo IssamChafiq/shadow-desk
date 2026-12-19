@@ -414,7 +414,7 @@ export const getRefreshDataUrl = () => {
 }
 
 /**
- * Start a background ingest job; poll ``GET /jobs/{id}`` for progress.
+ * Queue an ingest job; follow it with ``GET /jobs/{id}/events`` (SSE) or ``GET /jobs/{id}``.
  * @summary Refresh
  */
 export const refreshData = async (refreshRequest: RefreshRequest, options?: RequestInit): Promise<refreshDataResponse> => {
@@ -474,7 +474,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type RefreshDataMutationVariables = {data: RefreshRequest}
 
     /**
- * Start a background ingest job; poll ``GET /jobs/{id}`` for progress.
+ * Queue an ingest job; follow it with ``GET /jobs/{id}/events`` (SSE) or ``GET /jobs/{id}``.
  * @summary Refresh
  */
 export const useRefreshData = <TError = ProblemDetail,

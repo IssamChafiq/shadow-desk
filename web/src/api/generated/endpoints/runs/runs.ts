@@ -24,11 +24,20 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  DrawdownSeries,
+  EquitySeries,
+  GetRunLedgerParams,
+  GetRunPositionsParams,
+  GetRunTradesParams,
   JobAccepted,
+  LedgerPage,
+  ListRunsParams,
+  PositionsOn,
   ProblemDetail,
   RunDetail,
+  RunPage,
   RunRequest,
-  RunSummary
+  TradeOut
 } from '../../model';
 
 
@@ -71,7 +80,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
 };
 
 export type listRunsResponse200 = {
-  data: RunSummary[]
+  data: RunPage
   status: 200
 }
 
@@ -104,21 +113,28 @@ export type listRunsResponseError = (listRunsResponse404 | listRunsResponse409 |
 
 export type listRunsResponse = (listRunsResponseSuccess | listRunsResponseError)
 
-export const getListRunsUrl = () => {
+export const getListRunsUrl = (params?: ListRunsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/runs`
+  return stringifiedParams.length > 0 ? `/api/v1/runs?${stringifiedParams}` : `/api/v1/runs`
 }
 
 /**
  * Stored runs, most recent first.
  * @summary List Runs
  */
-export const listRuns = async ( options?: RequestInit): Promise<listRunsResponse> => {
+export const listRuns = async (params?: ListRunsParams, options?: RequestInit): Promise<listRunsResponse> => {
 
-  const res = await fetch(getListRunsUrl(),
+  const res = await fetch(getListRunsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -138,24 +154,24 @@ export const listRuns = async ( options?: RequestInit): Promise<listRunsResponse
 
 
 
-export const getListRunsQueryKey = () => {
+export const getListRunsQueryKey = (params?: ListRunsParams,) => {
     const queryKey = [
-    `/api/v1/runs`
+    `/api/v1/runs`, ...(params ? [params] : [])
     ] as const;
     return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listRuns>>, ProblemDetail>;
     }
 
 
-export const getListRunsQueryOptions = <TData = Awaited<ReturnType<typeof listRuns>>, TError = ProblemDetail>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRuns>>, TError, TData>>, fetch?: RequestInit}
+export const getListRunsQueryOptions = <TData = Awaited<ReturnType<typeof listRuns>>, TError = ProblemDetail>(params?: ListRunsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRuns>>, TError, TData>>, fetch?: RequestInit}
 ) => {
 
 const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListRunsQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getListRunsQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listRuns>>> = ({ signal }) => listRuns({ signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listRuns>>> = ({ signal }) => listRuns(params, { signal, ...fetchOptions });
 
 
 
@@ -173,7 +189,7 @@ export type ListRunsQueryError = ProblemDetail
  * @summary List Runs
  */
 export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError = ProblemDetail>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRuns>>, TError, TData>> & Pick<
+ params: undefined |  ListRunsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRuns>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listRuns>>,
           TError,
@@ -187,7 +203,7 @@ export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError
  * @summary List Runs
  */
 export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError = ProblemDetail>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRuns>>, TError, TData>> & Pick<
+ params?: ListRunsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRuns>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listRuns>>,
           TError,
@@ -201,7 +217,7 @@ export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError
  * @summary List Runs
  */
 export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError = ProblemDetail>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRuns>>, TError, TData>>, fetch?: RequestInit}
+ params?: ListRunsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRuns>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRuns>>, TError> }
 /**
@@ -209,11 +225,11 @@ export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError
  * @summary List Runs
  */
 export function useListRuns<TData = Awaited<ReturnType<typeof listRuns>>, TError = ProblemDetail>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRuns>>, TError, TData>>, fetch?: RequestInit}
+ params?: ListRunsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRuns>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRuns>>, TError> } {
 
-  const queryOptions = getListRunsQueryOptions(options)
+  const queryOptions = getListRunsQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listRuns>>, TError> };
 
@@ -268,7 +284,7 @@ export const getCreateRunUrl = () => {
 }
 
 /**
- * Validate a backtest request and start it as a job; the job result holds the ``run_id``.
+ * Validate a backtest request and queue it; the job result holds the ``run_id``.
  * @summary Create Run
  */
 export const createRun = async (runRequest: RunRequest, options?: RequestInit): Promise<createRunResponse> => {
@@ -328,7 +344,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type CreateRunMutationVariables = {data: RunRequest}
 
     /**
- * Validate a backtest request and start it as a job; the job result holds the ``run_id``.
+ * Validate a backtest request and queue it; the job result holds the ``run_id``.
  * @summary Create Run
  */
 export const useCreateRun = <TError = ProblemDetail,
@@ -487,6 +503,826 @@ export function useGetRun<TData = Awaited<ReturnType<typeof getRun>>, TError = P
   const queryOptions = getGetRunQueryOptions(runId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRun>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type getRunDrawdownResponse200 = {
+  data: DrawdownSeries
+  status: 200
+}
+
+export type getRunDrawdownResponse404 = {
+  data: ProblemDetail
+  status: 404
+}
+
+export type getRunDrawdownResponse409 = {
+  data: ProblemDetail
+  status: 409
+}
+
+export type getRunDrawdownResponse422 = {
+  data: ProblemDetail
+  status: 422
+}
+
+export type getRunDrawdownResponse500 = {
+  data: ProblemDetail
+  status: 500
+}
+
+export type getRunDrawdownResponseSuccess = (getRunDrawdownResponse200) & {
+  headers: Headers;
+};
+export type getRunDrawdownResponseError = (getRunDrawdownResponse404 | getRunDrawdownResponse409 | getRunDrawdownResponse422 | getRunDrawdownResponse500) & {
+  headers: Headers;
+};
+
+export type getRunDrawdownResponse = (getRunDrawdownResponseSuccess | getRunDrawdownResponseError)
+
+export const getGetRunDrawdownUrl = (runId: string,) => {
+
+
+
+
+  return `/api/v1/runs/${runId}/drawdown`
+}
+
+/**
+ * Underwater curve of the run and of its benchmark.
+ * @summary Get Run Drawdown
+ */
+export const getRunDrawdown = async (runId: string, options?: RequestInit): Promise<getRunDrawdownResponse> => {
+
+  const res = await fetch(getGetRunDrawdownUrl(runId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getRunDrawdownResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getRunDrawdownResponse
+}
+
+
+
+
+
+export const getGetRunDrawdownQueryKey = (runId: string,) => {
+    const queryKey = [
+    `/api/v1/runs/${runId}/drawdown`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getRunDrawdown>>, ProblemDetail>;
+    }
+
+
+export const getGetRunDrawdownQueryOptions = <TData = Awaited<ReturnType<typeof getRunDrawdown>>, TError = ProblemDetail>(runId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunDrawdown>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRunDrawdownQueryKey(runId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRunDrawdown>>> = ({ signal }) => getRunDrawdown(runId, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: runId !== null && runId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRunDrawdown>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunDrawdown>>, TError> }
+}
+
+export type GetRunDrawdownQueryResult = NonNullable<Awaited<ReturnType<typeof getRunDrawdown>>>
+export type GetRunDrawdownQueryError = ProblemDetail
+
+
+/**
+ * Underwater curve of the run and of its benchmark.
+ * @summary Get Run Drawdown
+ */
+export function useGetRunDrawdown<TData = Awaited<ReturnType<typeof getRunDrawdown>>, TError = ProblemDetail>(
+ runId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunDrawdown>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunDrawdown>>,
+          TError,
+          Awaited<ReturnType<typeof getRunDrawdown>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunDrawdown>>, TError> }
+/**
+ * Underwater curve of the run and of its benchmark.
+ * @summary Get Run Drawdown
+ */
+export function useGetRunDrawdown<TData = Awaited<ReturnType<typeof getRunDrawdown>>, TError = ProblemDetail>(
+ runId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunDrawdown>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunDrawdown>>,
+          TError,
+          Awaited<ReturnType<typeof getRunDrawdown>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunDrawdown>>, TError> }
+/**
+ * Underwater curve of the run and of its benchmark.
+ * @summary Get Run Drawdown
+ */
+export function useGetRunDrawdown<TData = Awaited<ReturnType<typeof getRunDrawdown>>, TError = ProblemDetail>(
+ runId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunDrawdown>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunDrawdown>>, TError> }
+/**
+ * Underwater curve of the run and of its benchmark.
+ * @summary Get Run Drawdown
+ */
+export function useGetRunDrawdown<TData = Awaited<ReturnType<typeof getRunDrawdown>>, TError = ProblemDetail>(
+ runId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunDrawdown>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunDrawdown>>, TError> } {
+
+  const queryOptions = getGetRunDrawdownQueryOptions(runId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunDrawdown>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type getRunEquityResponse200 = {
+  data: EquitySeries
+  status: 200
+}
+
+export type getRunEquityResponse404 = {
+  data: ProblemDetail
+  status: 404
+}
+
+export type getRunEquityResponse409 = {
+  data: ProblemDetail
+  status: 409
+}
+
+export type getRunEquityResponse422 = {
+  data: ProblemDetail
+  status: 422
+}
+
+export type getRunEquityResponse500 = {
+  data: ProblemDetail
+  status: 500
+}
+
+export type getRunEquityResponseSuccess = (getRunEquityResponse200) & {
+  headers: Headers;
+};
+export type getRunEquityResponseError = (getRunEquityResponse404 | getRunEquityResponse409 | getRunEquityResponse422 | getRunEquityResponse500) & {
+  headers: Headers;
+};
+
+export type getRunEquityResponse = (getRunEquityResponseSuccess | getRunEquityResponseError)
+
+export const getGetRunEquityUrl = (runId: string,) => {
+
+
+
+
+  return `/api/v1/runs/${runId}/equity`
+}
+
+/**
+ * Equity, cash, exposure and benchmark equity at every session's close.
+ * @summary Get Run Equity
+ */
+export const getRunEquity = async (runId: string, options?: RequestInit): Promise<getRunEquityResponse> => {
+
+  const res = await fetch(getGetRunEquityUrl(runId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getRunEquityResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getRunEquityResponse
+}
+
+
+
+
+
+export const getGetRunEquityQueryKey = (runId: string,) => {
+    const queryKey = [
+    `/api/v1/runs/${runId}/equity`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getRunEquity>>, ProblemDetail>;
+    }
+
+
+export const getGetRunEquityQueryOptions = <TData = Awaited<ReturnType<typeof getRunEquity>>, TError = ProblemDetail>(runId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunEquity>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRunEquityQueryKey(runId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRunEquity>>> = ({ signal }) => getRunEquity(runId, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: runId !== null && runId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRunEquity>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunEquity>>, TError> }
+}
+
+export type GetRunEquityQueryResult = NonNullable<Awaited<ReturnType<typeof getRunEquity>>>
+export type GetRunEquityQueryError = ProblemDetail
+
+
+/**
+ * Equity, cash, exposure and benchmark equity at every session's close.
+ * @summary Get Run Equity
+ */
+export function useGetRunEquity<TData = Awaited<ReturnType<typeof getRunEquity>>, TError = ProblemDetail>(
+ runId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunEquity>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunEquity>>,
+          TError,
+          Awaited<ReturnType<typeof getRunEquity>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunEquity>>, TError> }
+/**
+ * Equity, cash, exposure and benchmark equity at every session's close.
+ * @summary Get Run Equity
+ */
+export function useGetRunEquity<TData = Awaited<ReturnType<typeof getRunEquity>>, TError = ProblemDetail>(
+ runId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunEquity>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunEquity>>,
+          TError,
+          Awaited<ReturnType<typeof getRunEquity>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunEquity>>, TError> }
+/**
+ * Equity, cash, exposure and benchmark equity at every session's close.
+ * @summary Get Run Equity
+ */
+export function useGetRunEquity<TData = Awaited<ReturnType<typeof getRunEquity>>, TError = ProblemDetail>(
+ runId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunEquity>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunEquity>>, TError> }
+/**
+ * Equity, cash, exposure and benchmark equity at every session's close.
+ * @summary Get Run Equity
+ */
+export function useGetRunEquity<TData = Awaited<ReturnType<typeof getRunEquity>>, TError = ProblemDetail>(
+ runId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunEquity>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunEquity>>, TError> } {
+
+  const queryOptions = getGetRunEquityQueryOptions(runId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunEquity>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type getRunLedgerResponse200 = {
+  data: LedgerPage
+  status: 200
+}
+
+export type getRunLedgerResponse404 = {
+  data: ProblemDetail
+  status: 404
+}
+
+export type getRunLedgerResponse409 = {
+  data: ProblemDetail
+  status: 409
+}
+
+export type getRunLedgerResponse422 = {
+  data: ProblemDetail
+  status: 422
+}
+
+export type getRunLedgerResponse500 = {
+  data: ProblemDetail
+  status: 500
+}
+
+export type getRunLedgerResponseSuccess = (getRunLedgerResponse200) & {
+  headers: Headers;
+};
+export type getRunLedgerResponseError = (getRunLedgerResponse404 | getRunLedgerResponse409 | getRunLedgerResponse422 | getRunLedgerResponse500) & {
+  headers: Headers;
+};
+
+export type getRunLedgerResponse = (getRunLedgerResponseSuccess | getRunLedgerResponseError)
+
+export const getGetRunLedgerUrl = (runId: string,
+    params?: GetRunLedgerParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/runs/${runId}/ledger?${stringifiedParams}` : `/api/v1/runs/${runId}/ledger`
+}
+
+/**
+ * Journal entries with their postings, in posting order.
+ * @summary Get Run Ledger
+ */
+export const getRunLedger = async (runId: string,
+    params?: GetRunLedgerParams, options?: RequestInit): Promise<getRunLedgerResponse> => {
+
+  const res = await fetch(getGetRunLedgerUrl(runId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getRunLedgerResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getRunLedgerResponse
+}
+
+
+
+
+
+export const getGetRunLedgerQueryKey = (runId: string,
+    params?: GetRunLedgerParams,) => {
+    const queryKey = [
+    `/api/v1/runs/${runId}/ledger`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getRunLedger>>, ProblemDetail>;
+    }
+
+
+export const getGetRunLedgerQueryOptions = <TData = Awaited<ReturnType<typeof getRunLedger>>, TError = ProblemDetail>(runId: string,
+    params?: GetRunLedgerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunLedger>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRunLedgerQueryKey(runId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRunLedger>>> = ({ signal }) => getRunLedger(runId,params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: runId !== null && runId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRunLedger>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunLedger>>, TError> }
+}
+
+export type GetRunLedgerQueryResult = NonNullable<Awaited<ReturnType<typeof getRunLedger>>>
+export type GetRunLedgerQueryError = ProblemDetail
+
+
+/**
+ * Journal entries with their postings, in posting order.
+ * @summary Get Run Ledger
+ */
+export function useGetRunLedger<TData = Awaited<ReturnType<typeof getRunLedger>>, TError = ProblemDetail>(
+ runId: string,
+    params: undefined |  GetRunLedgerParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunLedger>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunLedger>>,
+          TError,
+          Awaited<ReturnType<typeof getRunLedger>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunLedger>>, TError> }
+/**
+ * Journal entries with their postings, in posting order.
+ * @summary Get Run Ledger
+ */
+export function useGetRunLedger<TData = Awaited<ReturnType<typeof getRunLedger>>, TError = ProblemDetail>(
+ runId: string,
+    params?: GetRunLedgerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunLedger>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunLedger>>,
+          TError,
+          Awaited<ReturnType<typeof getRunLedger>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunLedger>>, TError> }
+/**
+ * Journal entries with their postings, in posting order.
+ * @summary Get Run Ledger
+ */
+export function useGetRunLedger<TData = Awaited<ReturnType<typeof getRunLedger>>, TError = ProblemDetail>(
+ runId: string,
+    params?: GetRunLedgerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunLedger>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunLedger>>, TError> }
+/**
+ * Journal entries with their postings, in posting order.
+ * @summary Get Run Ledger
+ */
+export function useGetRunLedger<TData = Awaited<ReturnType<typeof getRunLedger>>, TError = ProblemDetail>(
+ runId: string,
+    params?: GetRunLedgerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunLedger>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunLedger>>, TError> } {
+
+  const queryOptions = getGetRunLedgerQueryOptions(runId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunLedger>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type getRunPositionsResponse200 = {
+  data: PositionsOn
+  status: 200
+}
+
+export type getRunPositionsResponse404 = {
+  data: ProblemDetail
+  status: 404
+}
+
+export type getRunPositionsResponse409 = {
+  data: ProblemDetail
+  status: 409
+}
+
+export type getRunPositionsResponse422 = {
+  data: ProblemDetail
+  status: 422
+}
+
+export type getRunPositionsResponse500 = {
+  data: ProblemDetail
+  status: 500
+}
+
+export type getRunPositionsResponseSuccess = (getRunPositionsResponse200) & {
+  headers: Headers;
+};
+export type getRunPositionsResponseError = (getRunPositionsResponse404 | getRunPositionsResponse409 | getRunPositionsResponse422 | getRunPositionsResponse500) & {
+  headers: Headers;
+};
+
+export type getRunPositionsResponse = (getRunPositionsResponseSuccess | getRunPositionsResponseError)
+
+export const getGetRunPositionsUrl = (runId: string,
+    params?: GetRunPositionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/runs/${runId}/positions?${stringifiedParams}` : `/api/v1/runs/${runId}/positions`
+}
+
+/**
+ * Holdings at the close of a session (the latest session on or before ``on``).
+ * @summary Get Run Positions
+ */
+export const getRunPositions = async (runId: string,
+    params?: GetRunPositionsParams, options?: RequestInit): Promise<getRunPositionsResponse> => {
+
+  const res = await fetch(getGetRunPositionsUrl(runId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getRunPositionsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getRunPositionsResponse
+}
+
+
+
+
+
+export const getGetRunPositionsQueryKey = (runId: string,
+    params?: GetRunPositionsParams,) => {
+    const queryKey = [
+    `/api/v1/runs/${runId}/positions`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getRunPositions>>, ProblemDetail>;
+    }
+
+
+export const getGetRunPositionsQueryOptions = <TData = Awaited<ReturnType<typeof getRunPositions>>, TError = ProblemDetail>(runId: string,
+    params?: GetRunPositionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunPositions>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRunPositionsQueryKey(runId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRunPositions>>> = ({ signal }) => getRunPositions(runId,params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: runId !== null && runId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRunPositions>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunPositions>>, TError> }
+}
+
+export type GetRunPositionsQueryResult = NonNullable<Awaited<ReturnType<typeof getRunPositions>>>
+export type GetRunPositionsQueryError = ProblemDetail
+
+
+/**
+ * Holdings at the close of a session (the latest session on or before ``on``).
+ * @summary Get Run Positions
+ */
+export function useGetRunPositions<TData = Awaited<ReturnType<typeof getRunPositions>>, TError = ProblemDetail>(
+ runId: string,
+    params: undefined |  GetRunPositionsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunPositions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunPositions>>,
+          TError,
+          Awaited<ReturnType<typeof getRunPositions>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunPositions>>, TError> }
+/**
+ * Holdings at the close of a session (the latest session on or before ``on``).
+ * @summary Get Run Positions
+ */
+export function useGetRunPositions<TData = Awaited<ReturnType<typeof getRunPositions>>, TError = ProblemDetail>(
+ runId: string,
+    params?: GetRunPositionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunPositions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunPositions>>,
+          TError,
+          Awaited<ReturnType<typeof getRunPositions>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunPositions>>, TError> }
+/**
+ * Holdings at the close of a session (the latest session on or before ``on``).
+ * @summary Get Run Positions
+ */
+export function useGetRunPositions<TData = Awaited<ReturnType<typeof getRunPositions>>, TError = ProblemDetail>(
+ runId: string,
+    params?: GetRunPositionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunPositions>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunPositions>>, TError> }
+/**
+ * Holdings at the close of a session (the latest session on or before ``on``).
+ * @summary Get Run Positions
+ */
+export function useGetRunPositions<TData = Awaited<ReturnType<typeof getRunPositions>>, TError = ProblemDetail>(
+ runId: string,
+    params?: GetRunPositionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunPositions>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunPositions>>, TError> } {
+
+  const queryOptions = getGetRunPositionsQueryOptions(runId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunPositions>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type getRunTradesResponse200 = {
+  data: TradeOut[]
+  status: 200
+}
+
+export type getRunTradesResponse404 = {
+  data: ProblemDetail
+  status: 404
+}
+
+export type getRunTradesResponse409 = {
+  data: ProblemDetail
+  status: 409
+}
+
+export type getRunTradesResponse422 = {
+  data: ProblemDetail
+  status: 422
+}
+
+export type getRunTradesResponse500 = {
+  data: ProblemDetail
+  status: 500
+}
+
+export type getRunTradesResponseSuccess = (getRunTradesResponse200) & {
+  headers: Headers;
+};
+export type getRunTradesResponseError = (getRunTradesResponse404 | getRunTradesResponse409 | getRunTradesResponse422 | getRunTradesResponse500) & {
+  headers: Headers;
+};
+
+export type getRunTradesResponse = (getRunTradesResponseSuccess | getRunTradesResponseError)
+
+export const getGetRunTradesUrl = (runId: string,
+    params?: GetRunTradesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/runs/${runId}/trades?${stringifiedParams}` : `/api/v1/runs/${runId}/trades`
+}
+
+/**
+ * Every fill, oldest first, with the reason of the decision behind it.
+ * @summary Get Run Trades
+ */
+export const getRunTrades = async (runId: string,
+    params?: GetRunTradesParams, options?: RequestInit): Promise<getRunTradesResponse> => {
+
+  const res = await fetch(getGetRunTradesUrl(runId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getRunTradesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getRunTradesResponse
+}
+
+
+
+
+
+export const getGetRunTradesQueryKey = (runId: string,
+    params?: GetRunTradesParams,) => {
+    const queryKey = [
+    `/api/v1/runs/${runId}/trades`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getRunTrades>>, ProblemDetail>;
+    }
+
+
+export const getGetRunTradesQueryOptions = <TData = Awaited<ReturnType<typeof getRunTrades>>, TError = ProblemDetail>(runId: string,
+    params?: GetRunTradesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunTrades>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRunTradesQueryKey(runId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRunTrades>>> = ({ signal }) => getRunTrades(runId,params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: runId !== null && runId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRunTrades>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunTrades>>, TError> }
+}
+
+export type GetRunTradesQueryResult = NonNullable<Awaited<ReturnType<typeof getRunTrades>>>
+export type GetRunTradesQueryError = ProblemDetail
+
+
+/**
+ * Every fill, oldest first, with the reason of the decision behind it.
+ * @summary Get Run Trades
+ */
+export function useGetRunTrades<TData = Awaited<ReturnType<typeof getRunTrades>>, TError = ProblemDetail>(
+ runId: string,
+    params: undefined |  GetRunTradesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunTrades>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunTrades>>,
+          TError,
+          Awaited<ReturnType<typeof getRunTrades>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunTrades>>, TError> }
+/**
+ * Every fill, oldest first, with the reason of the decision behind it.
+ * @summary Get Run Trades
+ */
+export function useGetRunTrades<TData = Awaited<ReturnType<typeof getRunTrades>>, TError = ProblemDetail>(
+ runId: string,
+    params?: GetRunTradesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunTrades>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRunTrades>>,
+          TError,
+          Awaited<ReturnType<typeof getRunTrades>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunTrades>>, TError> }
+/**
+ * Every fill, oldest first, with the reason of the decision behind it.
+ * @summary Get Run Trades
+ */
+export function useGetRunTrades<TData = Awaited<ReturnType<typeof getRunTrades>>, TError = ProblemDetail>(
+ runId: string,
+    params?: GetRunTradesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunTrades>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunTrades>>, TError> }
+/**
+ * Every fill, oldest first, with the reason of the decision behind it.
+ * @summary Get Run Trades
+ */
+export function useGetRunTrades<TData = Awaited<ReturnType<typeof getRunTrades>>, TError = ProblemDetail>(
+ runId: string,
+    params?: GetRunTradesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRunTrades>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunTrades>>, TError> } {
+
+  const queryOptions = getGetRunTradesQueryOptions(runId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getRunTrades>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

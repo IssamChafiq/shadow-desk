@@ -11,14 +11,17 @@ setup:
     pnpm -C web install --frozen-lockfile
     uv run pre-commit install
 
-# API (127.0.0.1:8000, auto-reload) + Vite dev server (127.0.0.1:5173).
+# Sync once up front: two `uv run` syncing at the same time would fight over the locked .venv executables.
+# API (127.0.0.1:8000) + job worker, both auto-reloading, + Vite dev server (127.0.0.1:5173).
 dev:
-    pnpm -C web exec concurrently --kill-others --names api,web --prefix-colors blue,magenta "uv run shadowdesk api --reload" "pnpm run dev"
+    uv sync --frozen --inexact
+    pnpm -C web exec concurrently --kill-others --names api,worker,web --prefix-colors blue,yellow,magenta "uv run --no-sync shadowdesk api --reload" "uv run --no-sync shadowdesk worker --reload" "pnpm run dev"
 
-# Production build of the UI, served by the API on http://127.0.0.1:8000.
+# Production build of the UI, served by the API on http://127.0.0.1:8000, with the job worker.
 start:
     pnpm -C web build
-    uv run shadowdesk api
+    uv sync --frozen --inexact
+    pnpm -C web exec concurrently --kill-others --names api,worker --prefix-colors blue,yellow "uv run --no-sync shadowdesk api" "uv run --no-sync shadowdesk worker"
 
 # The gate for every commit: lint, types, tests, generated-client drift.
 check: lint typecheck test drift
@@ -55,7 +58,7 @@ test-parity:
 
 # Apply database migrations.
 db-migrate:
-    @echo "The application database is not available yet."
+    uv run shadowdesk db upgrade
 
 # Ingest the demo universe core_etf_us from the providers; incremental.
 seed-demo-universe:
