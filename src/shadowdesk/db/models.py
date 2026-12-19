@@ -17,6 +17,7 @@ from typing import Any
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     Dialect,
     Float,
@@ -26,6 +27,7 @@ from sqlalchemy import (
     String,
     Text,
     TypeDecorator,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -129,3 +131,98 @@ class RunIndex(Base):
         Index("ix_runs_created_at", "created_at"),
         Index("ix_runs_strategy", "strategy"),
     )
+
+
+class PaperAccountRow(Base):
+    """A paper account: a frozen strategy configuration run forward one session at a time."""
+
+    __tablename__ = "paper_accounts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    colour: Mapped[str] = mapped_column(String(16))
+    config_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    config_hash: Mapped[str] = mapped_column(String(64))
+    source_run_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    inception_date: Mapped[dt.date] = mapped_column(Date)
+    initial_capital_cents: Mapped[int] = mapped_column(Integer)
+    calendar: Mapped[str] = mapped_column(String(8))
+    state: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime)
+    archived_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+    __table_args__ = (Index("ix_paper_accounts_state", "state", "created_at"),)
+
+
+class PaperSessionRow(Base):
+    """Run status of one (account, session date). Mutable: status is not journal data."""
+
+    __tablename__ = "paper_sessions"
+
+    account_id: Mapped[str] = mapped_column(
+        ForeignKey("paper_accounts.id", ondelete="RESTRICT"), primary_key=True
+    )
+    session_date: Mapped[dt.date] = mapped_column(Date, primary_key=True)
+    status: Mapped[str] = mapped_column(String(24))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_retry_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[dt.datetime] = mapped_column(UTCDateTime)
+
+    __table_args__ = (Index("ix_paper_sessions_status", "status", "next_retry_at"),)
+
+
+class JournalEntryRow(Base):
+    """One revision of one account-day. Append-only: triggers reject UPDATE and DELETE."""
+
+    __tablename__ = "journal_entries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("paper_accounts.id", ondelete="RESTRICT"))
+    session_date: Mapped[dt.date] = mapped_column(Date)
+    revision: Mapped[int] = mapped_column(Integer)
+    backfilled: Mapped[bool] = mapped_column(Boolean)
+    kind: Mapped[str] = mapped_column(String(16))
+    fills_json: Mapped[list[Any]] = mapped_column(JSON)
+    orders_json: Mapped[list[Any]] = mapped_column(JSON)
+    positions_json: Mapped[list[Any]] = mapped_column(JSON)
+    equity_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    metrics_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    bars_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    snapshot_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    snapshot_hash: Mapped[str] = mapped_column(String(64))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    code_version: Mapped[str] = mapped_column(String(64))
+    data_revision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime)
+
+    __table_args__ = (
+        UniqueConstraint("account_id", "session_date", "revision", name="uq_journal_revision"),
+    )
+
+
+class NotificationRow(Base):
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime)
+    level: Mapped[str] = mapped_column(String(8))
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    account_id: Mapped[str | None] = mapped_column(
+        ForeignKey("paper_accounts.id", ondelete="RESTRICT"), nullable=True
+    )
+    session_date: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
+    read_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+    __table_args__ = (Index("ix_notifications_created", "created_at"),)
+
+
+class AppSettingRow(Base):
+    """A user setting (schedule, costs, flags) as JSON, by key."""
+
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value_json: Mapped[Any] = mapped_column(JSON)
+    updated_at: Mapped[dt.datetime] = mapped_column(UTCDateTime)
