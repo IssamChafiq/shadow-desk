@@ -130,6 +130,50 @@ describe('Journal page', () => {
     expect(fetch).toHaveBeenCalledWith('/api/v1/sessions/2024-03-28', expect.anything())
   })
 
+  it('refreshes the session once its recompute job ends', async () => {
+    const user = userEvent.setup()
+    const job = { id: 'job-1', kind: 'paper_session', title: 'Recompute Fake trend', state: 'succeeded', progress: 1, finished_at: '2024-03-29T00:00:00Z', events: [] }
+    const entry = (revision: number) => ({
+      revision,
+      kind: 'recompute',
+      backfilled: false,
+      created_at: '2024-03-28T22:00:00Z',
+      fills: [],
+      orders: [],
+      positions: [],
+      equity: { equity: 100_000, cash: 0, gross_exposure: 0, net_exposure: 0 },
+      metrics: {},
+      bars: {},
+      code_version: 'fake',
+      snapshot_hash: 'fake',
+    })
+    let submitted = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.endsWith('/sessions/recompute')) {
+          submitted = true
+          return json({ job_id: job.id, state: 'queued' }, 202)
+        }
+        if (url.startsWith('/api/v1/jobs/')) return json(job)
+        if (url.startsWith('/api/v1/jobs')) return json(submitted ? [job] : [])
+        if (url === '/api/v1/sessions/2024-03-28') {
+          const current = entry(submitted ? 2 : 1)
+          const detail = { account_id: 'pa-1', entry: current, all_revisions: [current], diffs: [], data_changes: [], status: null }
+          return json({ date: '2024-03-28', accounts: [detail] })
+        }
+        return answer(input)
+      }),
+    )
+    renderPage('/journal?account=pa-1&date=2024-03-28')
+    expect(await screen.findByText(/^Revision 1 · live/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Recompute' }))
+    await user.click(screen.getByRole('button', { name: 'Create new revision' }))
+    expect(await screen.findByLabelText('Job Recompute Fake trend')).toBeInTheDocument()
+    expect(await screen.findByText(/^Revision 2 · live/)).toBeInTheDocument()
+  })
+
   it('shows a loading state', async () => {
     vi.stubGlobal(
       'fetch',

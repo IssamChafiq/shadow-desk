@@ -4,19 +4,14 @@ import type { ReactNode } from 'react'
 import { useGetSession } from '@/api/generated/endpoints/sessions/sessions'
 import type { JournalEntryView } from '@/api/generated/model'
 import { EmptyState } from '@/components/EmptyState'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Block } from '@/features/journal/Block'
+import { Recompute } from '@/features/journal/Recompute'
+import { Revisions } from '@/features/journal/Revisions'
 import { fillRows, orderRows, type Row } from '@/features/today/rows'
 import { formatDateTime, formatInteger, formatMoney, formatNumber, formatPercent } from '@/lib/format'
-
-function Block({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="space-y-1">
-      <h3 className="font-medium">{title}</h3>
-      {children}
-    </section>
-  )
-}
 
 function RowList({ rows, empty }: { rows: Row[]; empty: string }) {
   if (rows.length === 0) return <p className="text-muted-foreground">{empty}</p>
@@ -119,11 +114,12 @@ function Entry({ entry }: { entry: JournalEntryView }) {
   )
 }
 
-/** What the journal holds for one account on one session: its current (highest) revision. */
+/** One account on one session: the current (highest) revision, its history, and recompute. */
 export function SessionPanel({ accountId, date }: { accountId: string; date: string }) {
   const query = useGetSession(date)
   const data = query.data?.status === 200 ? query.data.data : undefined
-  const entry = data?.accounts.find((a) => a.account_id === accountId)?.entry
+  const account = data?.accounts.find((a) => a.account_id === accountId)
+  const entry = account?.entry
 
   let body: ReactNode
   if (query.isError || (query.data && !data))
@@ -139,7 +135,24 @@ export function SessionPanel({ accountId, date }: { accountId: string; date: str
         The journal holds nothing for this account on {date}.
       </EmptyState>
     )
-  else body = <Entry entry={entry} />
+  else
+    body = (
+      <>
+        {account.status?.stale && (
+          <Alert>
+            <TriangleAlert aria-hidden />
+            <AlertTitle>Stale session</AlertTitle>
+            <AlertDescription>
+              An earlier day was recomputed and its closing state changed. This session still starts from the old state; recompute it to
+              bring it up to date.
+            </AlertDescription>
+          </Alert>
+        )}
+        <Recompute key={`${accountId}|${date}`} accountId={accountId} date={date} />
+        <Entry entry={entry} />
+        <Revisions account={account} />
+      </>
+    )
 
   return (
     <section aria-label={`Session ${date}`} className="space-y-3 rounded-lg border p-4 text-sm">
