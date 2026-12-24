@@ -25,6 +25,7 @@ dependencies = [
     "scipy==1.18.1",
     "statsmodels==0.15.0",
     "arch==9.0.0",
+    "backtrader==1.9.78.123",
 ]
 
 [project.optional-dependencies]
@@ -87,9 +88,14 @@ warn_unreachable = true
 # Untyped third-party packages, used only behind our typed wrappers.
 module = [
     "yfinance", "yfinance.*", "exchange_calendars", "exchange_calendars.*",
-    "statsmodels", "statsmodels.*", "scipy", "scipy.*",
+    "statsmodels", "statsmodels.*", "scipy", "scipy.*", "backtrader", "backtrader.*",
 ]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Backtrader is driven by subclassing its untyped classes.
+module = "shadowdesk.engines.backtrader_adapter.engine"
+disallow_subclassing_any = false
 
 [tool.pydantic-mypy]
 init_forbid_extra = true
