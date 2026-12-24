@@ -680,10 +680,10 @@ class RunService:
         except RunStoppedError as exc:
             raise JobCancelledError from exc
         m = record.metrics
+        # No Sharpe here: it is only shown next to its trial count and DSR.
         summary = (
             f"Run {record.run_id}: final equity {record.final_equity:,.2f}"
             + (f", CAGR {m.cagr:.2%}" if m.cagr is not None else "")
-            + (f", Sharpe {m.sharpe:.2f}" if m.sharpe is not None else "")
             + f" (trial {record.assumptions.trial_count}"
             + f" of {record.assumptions.research_family})"
         )
