@@ -27,6 +27,8 @@ class Lane(StrEnum):
     """CPU-bound backtests, run in parallel worker processes."""
     DATA = "data"
     """Data refreshes, one at a time: they write the same files and share rate limits."""
+    STUDY = "study"
+    """Sweeps, walk-forwards and robustness analyses, one at a time: each uses a process pool."""
 
 
 class EventLevel(StrEnum):

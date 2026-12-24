@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
-from shadowdesk.settings import PROJECT_ROOT, Settings
+from shadowdesk.settings import PROJECT_ROOT, Settings, VaultSettings
 
 
 def test_yaml_defaults_match_execution_model_spec() -> None:
@@ -42,3 +44,12 @@ def test_relative_var_dir_resolves_against_project_root(monkeypatch: pytest.Monk
 def test_absolute_var_dir_is_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SHADOWDESK_PATHS__VAR_DIR", str(tmp_path))
     assert Settings().paths.results_dir == tmp_path / "results"
+
+
+def test_the_vault_period_is_unset_by_default_and_needs_both_ends() -> None:
+    assert Settings().vault == VaultSettings(start=None, end=None)
+    day = dt.date(2025, 3, 1)
+    assert VaultSettings(start=day, end=day).end == day
+    for start, end in ((day, None), (None, day), (day, day - dt.timedelta(days=1))):
+        with pytest.raises(ValidationError):
+            VaultSettings(start=start, end=end)

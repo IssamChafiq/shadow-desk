@@ -27,6 +27,14 @@ from shadowdesk.runs.service import RunService
 from shadowdesk.runs.store import RunStore
 from shadowdesk.settings import CONFIG_DIR, Settings
 from shadowdesk.settings_service import SettingsService
+from shadowdesk.validation.context import TrialContexts
+from shadowdesk.validation.robustness import RobustnessService
+from shadowdesk.validation.service import ValidationDeps
+from shadowdesk.validation.studies import StudyStore
+from shadowdesk.validation.sweeps import SweepService
+from shadowdesk.validation.trials import TrialRegistry
+from shadowdesk.validation.vault import VaultService
+from shadowdesk.validation.walk_forward import WalkForwardService
 
 Clock = Callable[[], dt.datetime]
 
@@ -66,6 +74,13 @@ class Services:
     paper_sessions: PaperSessionService
     notifier: SessionNotifier
     settings: SettingsService
+    trials: TrialRegistry
+    studies: StudyStore
+    contexts: TrialContexts
+    vault: VaultService
+    sweeps: SweepService
+    walk_forward: WalkForwardService
+    robustness: RobustnessService
 
     def close(self) -> None:
         self.db.dispose()
@@ -85,17 +100,33 @@ def build_services(
     now = clock or utc_now
     settings_service = SettingsService(settings, db)
     data = build_data_service(settings, providers=providers, clock=now)
+    vault = VaultService(settings=settings_service, db=db, clock=now)
     runs = RunService(
         data=data,
         store=RunStore(settings.paths.results_dir / "runs", db),
         default_execution=lambda: ExecutionConfig.from_costs(settings_service.effective().costs),
         clock=now,
+        vault=vault,
     )
     # Job timestamps and heartbeats always use the wall clock, even under a test clock.
     paper = PaperStore(db)
+    queue = JobQueue(db)
+    trials = TrialRegistry(db)
+    studies = StudyStore(settings.paths.results_dir / "studies", db)
+    contexts = TrialContexts(trials)
+    validation = ValidationDeps(
+        runs=runs,
+        studies=studies,
+        trials=trials,
+        contexts=contexts,
+        vault=vault,
+        queue=queue,
+        clock=now,
+        processes=settings.worker.processes - 1,
+    )
     return Services(
         db=db,
-        queue=JobQueue(db),
+        queue=queue,
         data=data,
         runs=runs,
         paper=paper,
@@ -104,4 +135,11 @@ def build_services(
             paper=paper, notifications=NotificationStore(db), market=data.store
         ),
         settings=settings_service,
+        trials=trials,
+        studies=studies,
+        contexts=contexts,
+        vault=vault,
+        sweeps=SweepService(validation),
+        walk_forward=WalkForwardService(validation),
+        robustness=RobustnessService(validation),
     )

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import Row, Select, insert, literal_column, select, update
+from sqlalchemy import Row, Select, delete, insert, literal_column, select, update
 
 from shadowdesk.data.store import atomic_write_text
 from shadowdesk.db.engine import Database
@@ -130,6 +130,12 @@ class StudyStore:
 
     def attach_job(self, study_id: str, job_id: str) -> None:
         self._update(study_id, job_id=job_id)
+
+    def delete(self, study_id: str) -> None:
+        """Drop a study that never got a job."""
+        self._check(study_id)
+        with self.db.write() as conn:
+            conn.execute(delete(StudyRow).where(StudyRow.study_id == study_id))
 
     def finish(self, study_id: str, result: BaseModel, now: dt.datetime) -> None:
         """Save the result, then mark the study finished (never the other way round)."""

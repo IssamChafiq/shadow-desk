@@ -22,7 +22,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import polars as pl
@@ -101,6 +101,9 @@ from shadowdesk.strategies.sdk import (
     requires_short,
     setup_problem,
 )
+
+if TYPE_CHECKING:  # the vault raises RunSetupError, so it imports this module
+    from shadowdesk.validation.vault import VaultService
 
 Clock = Callable[[], dt.datetime]
 
@@ -187,11 +190,13 @@ class RunService:
         store: RunStore,
         default_execution: Callable[[], ExecutionConfig],
         clock: Clock,
+        vault: VaultService,
     ) -> None:
         self.data = data
         self.store = store
         self.default_execution = default_execution
         self.clock = clock
+        self.vault = vault
 
     # ------------------------------------------------------------- preparation
 
@@ -483,6 +488,8 @@ class RunService:
         self,
         prepared: PreparedRun,
         ctx: ProgressSink | None = None,
+        *,
+        post_vault: bool = False,
     ) -> RunRecord:
         """Run the engine and the benchmark, compute metrics and store the run.
 
@@ -583,7 +590,9 @@ class RunService:
             warnings=warnings,
         )
         say("Saving results", 0.97)
-        return self.store.save(record, result_frames(result, benchmark_curve))
+        return self.store.save(
+            record, result_frames(result, benchmark_curve), post_vault=post_vault
+        )
 
     def _coverage_warnings(self, panel: MarketPanel, start_index: int, warnings: list[str]) -> None:
         closes = panel.raw["close"]
@@ -686,7 +695,12 @@ class RunService:
     # ------------------------------------------------------------- job
 
     def run_job(self, config: RunConfig, ctx: ProgressSink) -> dict[str, Any]:
-        """The ``backtest`` job: prepare again (the data may have changed since submit), run."""
+        """The ``backtest`` job: prepare again (the data may have changed since submit), run.
+
+        The vault is checked here, not in :meth:`prepare`: paper sessions prepare
+        runs too, and paper trading is not research.
+        """
+        self.vault.check(config.start, config.end)
         prepared = self.prepare(config)
         ctx.report(
             f"Backtest {prepared.config.strategy} on {len(prepared.symbols)} symbol(s), "
@@ -696,7 +710,7 @@ class RunService:
         for item in prepared.excluded:
             ctx.report(f"{item.symbol} excluded: {item.reason}", level=EventLevel.WARN)
         try:
-            record = self.execute(prepared, ctx=ctx)
+            record = self.execute(prepared, ctx=ctx, post_vault=self.vault.post_vault())
         except RunStoppedError as exc:
             raise JobCancelledError from exc
         m = record.metrics

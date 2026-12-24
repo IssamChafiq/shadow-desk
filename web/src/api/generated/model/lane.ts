@@ -14,4 +14,5 @@ export type Lane = typeof Lane[keyof typeof Lane];
 export const Lane = {
   compute: 'compute',
   data: 'data',
+  study: 'study',
 } as const;

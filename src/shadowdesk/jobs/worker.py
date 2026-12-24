@@ -1,9 +1,9 @@
 """The worker: claims queued jobs and runs them in parallel.
 
 Each lane has a concurrency limit: backtests (``compute``) run up to
-``worker.processes`` at once; data refreshes and paper sessions (``data``) one at a time. The
-worker sends a heartbeat for itself and its running jobs, and fails running
-jobs whose worker went silent (they are never re-run silently).
+``worker.processes`` at once; data refreshes and paper sessions (``data``) one at a time, and
+so do studies (``study``). The worker sends a heartbeat for itself and its running jobs, and
+fails running jobs whose worker went silent (they are never re-run silently).
 
 ``shadowdesk worker`` runs jobs in spawned child processes; the API's embedded
 mode (tests) runs the same loop with a thread pool.
@@ -64,7 +64,7 @@ class Worker:
         self.execute = execute
         self.executor = executor
         self.worker_id = worker_id or new_worker_id()
-        self.limits = {Lane.COMPUTE: settings.processes, Lane.DATA: 1}
+        self.limits = {Lane.COMPUTE: settings.processes, Lane.DATA: 1, Lane.STUDY: 1}
         self._running: dict[Lane, dict[str, Future[Any]]] = {lane: {} for lane in Lane}
         self._lock = threading.Lock()
         self._last_heartbeat = float("-inf")
@@ -171,9 +171,9 @@ class Worker:
 
 
 def process_executor(settings: WorkerSettings) -> ProcessPoolExecutor:
-    """Child processes for jobs: one per compute slot plus one for the data lane."""
+    """Child processes for jobs: one per compute slot plus one each for the data and study lanes."""
     return ProcessPoolExecutor(
-        max_workers=settings.processes + 1,
+        max_workers=settings.processes + 2,
         mp_context=multiprocessing.get_context("spawn"),
         initializer=child_initializer,
     )

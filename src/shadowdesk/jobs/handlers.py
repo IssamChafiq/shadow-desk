@@ -33,6 +33,9 @@ from shadowdesk.paper.session import PaperSessionError, SessionResult
 from shadowdesk.runs.service import RunSetupError
 from shadowdesk.services import Services, build_services
 from shadowdesk.settings import get_settings
+from shadowdesk.validation.robustness import ROBUSTNESS
+from shadowdesk.validation.sweeps import SWEEP
+from shadowdesk.validation.walk_forward import WALK_FORWARD
 
 log = get_logger(__name__)
 
@@ -49,6 +52,18 @@ def _backtest(services: Services, payload: dict[str, Any], ctx: JobContext) -> d
 
 def _data_refresh(services: Services, payload: dict[str, Any], ctx: JobContext) -> dict[str, Any]:
     return services.data.refresh(payload["symbols"], full=bool(payload["full"]), ctx=ctx)
+
+
+def _sweep(services: Services, payload: dict[str, Any], ctx: JobContext) -> dict[str, Any]:
+    return services.sweeps.run_job(payload, ctx)
+
+
+def _walk_forward(services: Services, payload: dict[str, Any], ctx: JobContext) -> dict[str, Any]:
+    return services.walk_forward.run_job(payload, ctx)
+
+
+def _robustness(services: Services, payload: dict[str, Any], ctx: JobContext) -> dict[str, Any]:
+    return services.robustness.run_job(payload, ctx)
 
 
 _account_locks: dict[str, threading.Lock] = {}
@@ -166,11 +181,17 @@ HANDLERS: dict[str, Handler] = {
     BACKTEST: _backtest,
     DATA_REFRESH: _data_refresh,
     PAPER_SESSION: _paper_session,
+    SWEEP: _sweep,
+    WALK_FORWARD: _walk_forward,
+    ROBUSTNESS: _robustness,
 }
 LANES: dict[str, Lane] = {
     BACKTEST: Lane.COMPUTE,
     DATA_REFRESH: Lane.DATA,
     PAPER_SESSION: Lane.DATA,
+    SWEEP: Lane.STUDY,
+    WALK_FORWARD: Lane.STUDY,
+    ROBUSTNESS: Lane.STUDY,
 }
 
 

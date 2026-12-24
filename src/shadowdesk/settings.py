@@ -10,10 +10,10 @@ from __future__ import annotations
 import datetime as dt
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -145,6 +145,24 @@ class WorkerSettings(BaseModel):
     """A running job whose heartbeat is older than this is marked failed (interrupted)."""
 
 
+class VaultSettings(BaseModel):
+    """The hold-out period kept out of research until it is unlocked.
+
+    Both dates or neither; with neither, the application picks the period itself.
+    """
+
+    start: dt.date | None = None
+    end: dt.date | None = None
+
+    @model_validator(mode="after")
+    def _period(self) -> Self:
+        if (self.start is None) != (self.end is None):
+            raise ValueError("give both the start and the end of the vault, or neither")
+        if self.start is not None and self.end is not None and self.end < self.start:
+            raise ValueError("the vault cannot end before it starts")
+        return self
+
+
 class FeatureFlags(BaseModel):
     ai: bool = False
     experimental_strategies: bool = False
@@ -169,6 +187,7 @@ class Settings(BaseSettings):
     schedule: ScheduleSettings = ScheduleSettings()
     worker: WorkerSettings = WorkerSettings()
     features: FeatureFlags = FeatureFlags()
+    vault: VaultSettings = VaultSettings()
 
     @classmethod
     def settings_customise_sources(

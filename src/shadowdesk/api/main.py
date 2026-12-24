@@ -155,7 +155,7 @@ def create_app(
             settings=settings.worker,
             execute=partial(execute_job, services),
             executor=ThreadPoolExecutor(
-                max_workers=settings.worker.processes + 1, thread_name_prefix="job"
+                max_workers=settings.worker.processes + 2, thread_name_prefix="job"
             ),
         )
 

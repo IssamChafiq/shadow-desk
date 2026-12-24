@@ -2099,7 +2099,8 @@
         "description": "Jobs in one lane share a concurrency limit (see ``docs/JOBS.md``).",
         "enum": [
           "compute",
-          "data"
+          "data",
+          "study"
         ],
         "title": "Lane",
         "type": "string"

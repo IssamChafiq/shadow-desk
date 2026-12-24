@@ -1,7 +1,7 @@
 """Writable settings: file/env values as the base, user overrides on top.
 
 ``Settings`` (YAML, ``.env``, environment) is the base. The schedule, the cost
-defaults and the feature flags can also be changed from the UI; those overrides
+defaults, the feature flags and the vault period can also be changed from the UI; those overrides
 live in the ``app_settings`` table and win over the file. The API process and
 the worker are separate processes sharing one database, so the overrides are
 read from the database on every call: a new schedule time reaches the worker's
@@ -23,7 +23,13 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from shadowdesk.db.engine import Database
 from shadowdesk.db.models import AppSettingRow
-from shadowdesk.settings import CostDefaults, FeatureFlags, ScheduleSettings, Settings
+from shadowdesk.settings import (
+    CostDefaults,
+    FeatureFlags,
+    ScheduleSettings,
+    Settings,
+    VaultSettings,
+)
 
 Source = Literal["default", "file", "override"]
 
@@ -32,6 +38,7 @@ WRITABLE: dict[str, type[BaseModel]] = {
     "schedule": ScheduleSettings,
     "costs": CostDefaults,
     "features": FeatureFlags,
+    "vault": VaultSettings,
 }
 
 
