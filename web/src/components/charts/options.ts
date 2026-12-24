@@ -292,7 +292,12 @@ export interface PaperEquityPoint {
  * Each consecutive stretch is its own series that starts at the previous stretch's last point, so
  * the line has no gap and the step into a session is drawn in that session's style.
  */
-export function paperEquityOption(theme: ChartTheme, points: PaperEquityPoint[]): EChartsCoreOption {
+export function paperEquityOption(
+  theme: ChartTheme,
+  points: PaperEquityPoint[],
+  /** Draws a sparkline instead: no axes or legend, live sessions in this colour. */
+  sparkline?: string,
+): EChartsCoreOption {
   const sessions = points.map((p) => p.session)
   const stretches: { backfilled: boolean; data: (number | null)[] }[] = []
   points.forEach((point, i) => {
@@ -305,7 +310,7 @@ export function paperEquityOption(theme: ChartTheme, points: PaperEquityPoint[])
     current.data[i] = point.equity
   })
   const series = stretches.map(({ backfilled, data }) => {
-    const color = backfilled ? theme.muted : theme.series[0]!
+    const color = backfilled ? theme.muted : (sparkline ?? theme.series[0]!)
     return line(backfilled ? 'Backfilled' : 'Live', data, color, {
       lineStyle: { width: 1.5, color, type: backfilled ? 'dashed' : 'solid' },
       // A lone point has no line to draw, so it needs a symbol.
@@ -328,5 +333,12 @@ export function paperEquityOption(theme: ChartTheme, points: PaperEquityPoint[])
     },
     yAxis: valueAxis(theme, (v) => formatMoney(asNumber(v)).replace(/\.00$/, '')),
     series,
+    ...(sparkline && {
+      grid: { left: 4, right: 4, top: 4, bottom: 4 },
+      legend: { show: false },
+      dataZoom: [],
+      xAxis: { type: 'category', data: sessions, boundaryGap: false, show: false },
+      yAxis: { type: 'value', scale: true, show: false },
+    }),
   }
 }

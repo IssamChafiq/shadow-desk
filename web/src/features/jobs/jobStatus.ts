@@ -23,12 +23,18 @@ export function resultRunId(job: Pick<JobRecord, 'result'>): string | null {
   return typeof runId === 'string' ? runId : null
 }
 
+/** Query key prefixes a paper session writes to (the paper accounts prefix covers their equity). */
+const PAPER_SESSION_PATHS = ['/api/v1/sessions', '/api/v1/leaderboard', '/api/v1/notifications', '/api/v1/paper-accounts']
+
 /** Refreshes every query a finished job may have changed (coverage, quality, runs, freshness). */
 export function invalidateAfterJob(queryClient: QueryClient, job: Pick<JobRecord, 'kind'>): void {
   void queryClient.invalidateQueries({ queryKey: getGetHealthQueryKey() })
   if (job.kind === 'data_refresh') {
     void queryClient.invalidateQueries({ queryKey: getListDataSymbolsQueryKey() })
     void queryClient.invalidateQueries({ queryKey: getGetDataQualityQueryKey() })
+  }
+  if (job.kind === 'paper_session') {
+    void queryClient.invalidateQueries({ predicate: (q) => PAPER_SESSION_PATHS.some((path) => String(q.queryKey[0]).startsWith(path)) })
   }
   if (job.kind === 'backtest') {
     void queryClient.invalidateQueries({ queryKey: getListRunsQueryKey() })
