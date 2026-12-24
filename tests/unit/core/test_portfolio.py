@@ -5,6 +5,8 @@ from __future__ import annotations
 import datetime as dt
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from shadowdesk.core.execution import ExecutionConfig
 from shadowdesk.core.ledger import (
@@ -19,7 +21,12 @@ from shadowdesk.core.ledger import (
     UNREALIZED_PNL,
     position_account,
 )
-from shadowdesk.core.portfolio import Portfolio, plan_orders, target_quantity
+from shadowdesk.core.portfolio import (
+    Portfolio,
+    plan_orders,
+    target_quantity,
+    trade_cash_change,
+)
 from shadowdesk.core.types import Side, TargetPortfolio
 
 D = dt.date(2024, 1, 2)
@@ -210,3 +217,26 @@ def test_target_quantity_floors_toward_zero() -> None:
     assert target_quantity(0.5, 1_000_000, 33.0, fractional=True) == pytest.approx(151.515151515)
     assert target_quantity(0.0, 1_000_000, 10.0, fractional=False) == 0
     assert target_quantity(0.5, 1_000_000, float("nan"), fractional=False) == 0
+
+
+shares = st.one_of(
+    st.integers(-1000, 1000).map(float),
+    st.floats(-1000, 1000, allow_nan=False).map(lambda q: round(q, 9)),
+)
+prices = st.floats(0.01, 5000, allow_nan=False)
+
+
+@given(held=shares, change=shares, price=prices, fill=prices, commission=st.integers(0, 10_000))
+def test_trade_cash_change_is_the_cash_a_trade_moves(
+    held: float, change: float, price: float, fill: float, commission: int
+) -> None:
+    def moved(change: float) -> None:
+        p = book()
+        p.trade(D, "FAKEA", held, price, price, 0, "open")
+        expected = p.trade(D, "FAKEA", change, price, fill, commission, "trade").cash_change
+        assert trade_cash_change(p_held, change, fill, commission) == expected
+
+    p_held = 0.0 if abs(held) < 1e-9 else held
+    moved(change)
+    moved(-held - change)  # ends at -change: crosses zero whenever held and change share a sign
+    moved(-held)  # a full exit

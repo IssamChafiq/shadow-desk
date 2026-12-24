@@ -31,8 +31,8 @@ from shadowdesk.core.portfolio import Portfolio, PortfolioState, Position
 from shadowdesk.core.types import FillTiming, TargetPortfolio
 from shadowdesk.data.schema import PriceBasis
 from shadowdesk.engines.base import EngineRequest, RunResult
+from shadowdesk.engines.collect import WarningLog
 from shadowdesk.engines.reference import ReferenceEngine
-from shadowdesk.engines.reference.engine import _Warnings
 from shadowdesk.engines.reference.stepper import EngineState, Stepper, StepRecord
 from shadowdesk.strategies.overlays.stack import StackParams
 from shadowdesk.strategies.sdk import Strategy, StrategyState, get_strategy, parse_params
@@ -86,7 +86,7 @@ def _assert_parity(full: RunResult, state: EngineState, records: list[StepRecord
     assert cat("positions") == full.positions
     assert cat("actions") == full.actions
     assert [r.stack for r in records if r.stack is not None] == full.stack
-    warnings = _Warnings()
+    warnings = WarningLog()
     for message, day in cat("warnings"):
         warnings.add(message, day)
     assert warnings.render() == full.warnings

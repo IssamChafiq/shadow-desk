@@ -50,6 +50,35 @@ def _clean(quantity: float) -> float:
     return round(quantity, 9)
 
 
+def _split_at_zero(held: float, change: float) -> tuple[float, float, float]:
+    """A trade as ``(change, closing part, opening part)``.
+
+    Selling more than is held (long to short, or the reverse) first closes the
+    position and then opens the opposite one. A change that leaves float dust
+    behind is a full exit.
+    """
+    if abs(held + change) < QUANTITY_EPSILON:
+        change = -held
+    closing = 0.0
+    if held != 0 and _sign(change) != _sign(held):
+        closing = _sign(change) * min(abs(change), abs(held))
+    return change, closing, change - closing
+
+
+def trade_cash_change(held: float, change: float, fill_price: float, commission_cents: int) -> int:
+    """Cents of cash a trade will move: negative for a purchase, positive for a sale.
+
+    A broker statement rounds each booking to whole cents, so a trade that
+    crosses zero is two amounts (closing and opening), rounded separately. This
+    is what :meth:`Portfolio.trade` does; sizing uses it to know the cash a sale
+    frees before the sale is booked.
+    """
+    change, closing, opening = _split_at_zero(held, change)
+    if change == 0:
+        return 0
+    return -to_cents(closing * fill_price) - to_cents(opening * fill_price) - commission_cents
+
+
 @dataclass(slots=True)
 class Position:
     quantity: float
@@ -171,18 +200,12 @@ class Portfolio:
         separate expense, which keeps the cost of trading visible in the books.
         """
         q = self.quantity(symbol)
-        if abs(q + quantity_change) < QUANTITY_EPSILON:
-            quantity_change = -q  # a full exit leaves nothing behind
+        quantity_change, closing, opening = _split_at_zero(q, quantity_change)
         if quantity_change == 0:
             return TradeResult(0, 0, 0, 0)
 
         lines: list[tuple[str, int]] = []
         position = self.positions.get(symbol) or Position(0.0, 0)
-        closing = 0.0
-        if q != 0 and _sign(quantity_change) != _sign(q):
-            closing = _sign(quantity_change) * min(abs(quantity_change), abs(q))
-        opening = quantity_change - closing
-
         cash_change = slippage = realized = 0
         if closing:
             v = to_cents(closing * reference_price)

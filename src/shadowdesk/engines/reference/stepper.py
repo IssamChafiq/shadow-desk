@@ -15,6 +15,11 @@ A backtest and a paper account must never disagree, so they share one code path:
    ``panel.view(t)``. Orders are planned; ``same_close`` fills them at once,
    otherwise they wait for the open of ``t + 1``.
 
+Each step of that order is also a public method (:meth:`Stepper.start_session`,
+:meth:`Stepper.size_trades`, :meth:`Stepper.book_fill`, :meth:`Stepper.accrue`,
+:meth:`Stepper.mark`, :meth:`Stepper.decide`, :meth:`Stepper.finish_session`), so
+that an engine which executes orders itself can share the decisions and the books.
+
 Why dividends come before fills: whoever holds the share at the start of the
 ex-date is entitled to the dividend. An order that fills at the open of the
 ex-date trades *after* that moment, so it neither earns the dividend (a buy) nor
@@ -42,8 +47,9 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -58,6 +64,7 @@ from shadowdesk.core.portfolio import (
     Position,
     plan_orders,
     target_quantity,
+    trade_cash_change,
 )
 from shadowdesk.core.types import Fill, FillTiming, OrderIntent, Side, TargetPortfolio
 from shadowdesk.data.schema import ActionType, PriceBasis
@@ -190,13 +197,40 @@ class StepOutcome:
 
 
 @dataclass(slots=True)
-class _Planned:
+class PlannedTrade:
+    """An order intent that has been sized and priced, ready to be executed."""
+
     intent: OrderIntent
     column: int
     reference: float
+    """The open or close the trade is priced from, before costs."""
     fill_price: float
     quantity: float
     """Signed change in shares."""
+
+    @property
+    def slippage_bps(self) -> float:
+        """How far the fill price is from the reference, in basis points (always adverse)."""
+        return abs(self.fill_price / self.reference - 1) * 1e4
+
+
+@dataclass(frozen=True, slots=True)
+class AccountView:
+    """The cash and positions another engine holds, to size orders on instead of our books."""
+
+    cash_cents: int
+    holdings: Mapping[str, float]
+    """Signed shares by symbol; flat positions are left out."""
+
+
+@dataclass(frozen=True, slots=True)
+class SizedTrades:
+    """The trades to place for a batch of intents, sells first."""
+
+    sells: list[PlannedTrade]
+    buys: list[PlannedTrade]
+    unfunded: list[tuple[OrderIntent, str]]
+    """Buys dropped for lack of cash, each with the reason."""
 
 
 class Stepper:
@@ -206,6 +240,10 @@ class Stepper:
     basis and capital; its window (``start_index`` / ``end_index``) fixes where an
     account starts and, on the adjusted basis, which session prices are adjusted to.
     """
+
+    _stack: StackPoint | None
+    _marked: tuple[int, dict[str, float], dict[str, int]] | None
+    """Equity, prices and values of the last mark; ``None`` once the books changed."""
 
     def __init__(self, request: EngineRequest) -> None:
         self.req = request
@@ -332,52 +370,215 @@ class Stepper:
 
     def advance(self, i: int) -> StepRecord:
         """Run session ``i`` on the live account (must follow the last session run)."""
+        self.start_session(i)
+        if self.pending:
+            self._execute(self.pending, i, "open")
+        self.accrue(i)
+        self.mark(i)
+        intents = self.decide(i)
+        if intents and self.cfg.fill_timing is FillTiming.SAME_CLOSE:
+            self._execute(intents, i, "close")
+        return self.finish_session(i)
+
+    # ------------------------------------------------------------- the phases
+
+    def start_session(self, i: int) -> None:
+        """Open session ``i``: apply the corporate actions to the positions held overnight."""
         if i != self.session_index + 1:
             raise ValueError(f"session {i} does not follow session {self.session_index}")
         if i > self.end:
             raise ValueError(f"session {i} is after the end of the window ({self.end})")
-        req = self.req
         self._reset_buffers()
-        entries_before = self.ledger.entry_count
-        day = self.panel.sessions[i]
         if self.raw_basis:
             self._corporate_actions(i)
-        if self.pending:
-            self._execute(self.pending, i, self.open[i], "open")
-            self.pending = []
+
+    def size_trades(
+        self,
+        intents: list[OrderIntent],
+        i: int,
+        at: Literal["open", "close"],
+        account: AccountView | None = None,
+    ) -> SizedTrades:
+        """Turn intents into share counts and fill prices at the open or close of ``i``.
+
+        The sizes are taken from ``account`` (``None``: our own books). Sells are
+        expected to fill first, so the cash they free is available to the buys.
+        Intents that cannot trade are recorded as skipped; buys the cash cannot
+        pay for are returned in ``unfunded`` (see :meth:`skip_unfunded`).
+        """
+        day = self.panel.sessions[i]
+        if account is None:
+            account = AccountView(self.portfolio.cash, self.portfolio.holdings())
+        reference_row = self.open[i] if at == "open" else self.close[i]
+        equity = account.cash_cents
+        for symbol, quantity in account.holdings.items():
+            mark = float(reference_row[self.column[symbol]])
+            if not math.isfinite(mark):
+                mark = self._last_price(symbol)
+            equity += to_cents(quantity * mark)
+        planned: list[PlannedTrade] = []
+        for intent in intents:
+            j = self.column[intent.symbol]
+            reference = float(reference_row[j])
+            if not math.isfinite(reference) or reference <= 0:
+                self._skip(intent, day, f"no {at} price on {day}")
+                continue
+            held = account.holdings.get(intent.symbol, 0.0)
+            estimate = (
+                -held
+                if intent.target_weight == 0
+                else target_quantity(
+                    intent.target_weight, equity, reference, fractional=self.cfg.fractional_shares
+                )
+                - held
+            )
+            slip = self.cfg.slippage_bps(*self._impact_inputs(i, j, estimate))
+            fill_price = self.cfg.fill_price(reference, intent.side, slip)
+            if intent.target_weight == 0:
+                change = -held
+            else:
+                change = (
+                    target_quantity(
+                        intent.target_weight,
+                        equity,
+                        fill_price,
+                        fractional=self.cfg.fractional_shares,
+                    )
+                    - held
+                )
+            if change == 0 or (change > 0) != (intent.side is Side.BUY):
+                self._skip(intent, day, "no trade after rounding to whole shares")
+                continue
+            planned.append(PlannedTrade(intent, j, reference, fill_price, change))
+
+        sells = [p for p in planned if p.quantity < 0]
+        buys = [p for p in planned if p.quantity > 0]
+        cash = account.cash_cents + sum(
+            trade_cash_change(
+                account.holdings.get(p.intent.symbol, 0.0),
+                p.quantity,
+                p.fill_price,
+                self.cfg.commission_cents(abs(p.quantity) * p.fill_price),
+            )
+            for p in sells
+        )
+        unfunded = self._fit_buys_to_cash(buys, day, cash, equity)
+        return SizedTrades(sells, [p for p in buys if p.quantity > 0], unfunded)
+
+    def book_fill(
+        self,
+        trade: PlannedTrade,
+        i: int,
+        *,
+        quantity: float | None = None,
+        fill_price: float | None = None,
+        commission_cents: int | None = None,
+    ) -> None:
+        """Book an executed trade; anything not given is taken as planned.
+
+        ``quantity`` is the signed change in shares.
+        """
+        day = self.panel.sessions[i]
+        quantity = trade.quantity if quantity is None else quantity
+        fill_price = trade.fill_price if fill_price is None else fill_price
+        if commission_cents is None:
+            commission_cents = self.cfg.commission_cents(abs(quantity) * fill_price)
+        intent = trade.intent
+        side = Side.BUY if quantity > 0 else Side.SELL
+        memo = (
+            f"{side.value.capitalize()} {abs(quantity):g} {intent.symbol} @ {fill_price:.4f} "
+            f"(ref {trade.reference:.4f}): {intent.reason}"
+        )
+        result = self.portfolio.trade(
+            day, intent.symbol, quantity, trade.reference, fill_price, commission_cents, memo
+        )
+        self._marked = None
+        fill = Fill(
+            session=day,
+            symbol=intent.symbol,
+            side=side,
+            quantity=abs(quantity),
+            reference_price=trade.reference,
+            fill_price=fill_price,
+            commission=result.commission / 100,
+            slippage_cost=result.slippage / 100,
+            reason=intent.reason,
+            decided_on=intent.decided_on,
+        )
+        self._fills.append(fill)
+        self._orders.append(OrderRecord(intent, "filled", abs(quantity), day))
+
+    def skip_unfunded(self, sized: SizedTrades, i: int) -> None:
+        """Record the buys there was no cash for (after the sells, as orders are listed)."""
+        day = self.panel.sessions[i]
+        for intent, note in sized.unfunded:
+            self._skip(intent, day, note)
+
+    def accrue(self, i: int) -> int:
+        """Take in the closes of ``i`` and post borrow fees and interest.
+
+        Returns the net change in cash, in cents.
+        """
+        day = self.panel.sessions[i]
         self._update_closes(i)
-        prices = self._held_prices()
-        self.portfolio.accrue_borrow(day, prices, self.cfg.daily_borrow_rate())
+        before = self.portfolio.cash
+        self.portfolio.accrue_borrow(day, self._held_prices(), self.cfg.daily_borrow_rate())
         self.portfolio.accrue_interest(day, self.cfg.daily_cash_rate())
         self.portfolio.accrue_margin(day, self.cfg.daily_margin_rate())
-        values = self.portfolio.mark_to_market(day, prices)
-        equity = self.portfolio.reconcile(values)
+        self._marked = None
+        return self.portfolio.cash - before
 
-        stack: StackPoint | None = None
+    def mark(self, i: int) -> int:
+        """Mark the positions to the close and reconcile; returns equity in cents."""
+        return self._mark(i)[0]
+
+    def _mark(self, i: int) -> tuple[int, dict[str, float], dict[str, int]]:
+        prices = self._held_prices()
+        values = self.portfolio.mark_to_market(self.panel.sessions[i], prices)
+        equity = self.portfolio.reconcile(values)
+        self._marked = (equity, prices, values)
+        return self._marked
+
+    def decide(self, i: int, account: AccountView | None = None) -> list[OrderIntent]:
+        """Show the strategy the close of ``i`` and plan its orders.
+
+        Current weights and equity come from ``account`` (``None``: our own books
+        as last marked). With ``next_open`` the intents also wait in ``pending``.
+        """
+        day = self.panel.sessions[i]
+        if account is not None:
+            holdings = dict(account.holdings)
+            values = {s: to_cents(q * self._last_price(s)) for s, q in holdings.items()}
+            equity = account.cash_cents + sum(values.values())
+        else:
+            if self._marked is None:
+                raise RuntimeError("mark the books before deciding")
+            holdings = self.portfolio.holdings()
+            equity, _, values = self._marked
+        req = self.req
         target = req.strategy.on_session_close(self.panel.view(i), self.strategy_state, req.params)
         if target.trace:
-            stack = StackPoint(day, target.trace)
-        intents = self._plan(target, equity, values, i)
-        if intents and self.cfg.fill_timing is FillTiming.SAME_CLOSE:
-            self._execute(intents, i, self.close[i], "close")
-            prices = self._held_prices()
-            values = self.portfolio.mark_to_market(day, prices)
-            equity = self.portfolio.reconcile(values)
-        else:
-            self.pending = intents
+            self._stack = StackPoint(day, target.trace)
+        intents = self._plan(target, equity, values, holdings, i)
+        self.pending = [] if self.cfg.fill_timing is FillTiming.SAME_CLOSE else intents
+        return intents
+
+    def finish_session(self, i: int) -> StepRecord:
+        """Close session ``i`` and return its rows; marks again if trades were booked since."""
+        equity, prices, values = self._marked or self._mark(i)
         point = self._record(i, equity, prices, values)
         self.session_index = i
         return StepRecord(
-            session=day,
+            session=self.panel.sessions[i],
             equity=point,
             fills=tuple(self._fills),
             orders=tuple(self._orders),
             targets=tuple(self._targets),
             positions=tuple(self._positions),
             actions=tuple(self._actions),
-            stack=stack,
+            stack=self._stack,
             warnings=tuple(self._warnings),
-            ledger_entries=tuple(self.ledger.entries_since(entries_before)),
+            ledger_entries=tuple(self.ledger.entries_since(self._entries_before)),
         )
 
     def _reset_buffers(self) -> None:
@@ -387,6 +588,9 @@ class Stepper:
         self._positions: list[PositionRecord] = []
         self._actions: list[ActionRecord] = []
         self._warnings: list[tuple[str, dt.date]] = []
+        self._stack = None
+        self._marked = None
+        self._entries_before = self.ledger.entry_count
 
     # ------------------------------------------------------------- prices
 
@@ -397,13 +601,13 @@ class Stepper:
 
     def _held_prices(self) -> dict[str, float]:
         """Close used to mark each held symbol: today's, else the last known (with a warning)."""
-        prices: dict[str, float] = {}
-        for symbol in self.portfolio.positions:
-            price = float(self.last_close[self.column[symbol]])
-            if not math.isfinite(price):
-                raise RuntimeError(f"{symbol} is held but has never had a close price")
-            prices[symbol] = price
-        return prices
+        return {symbol: self._last_price(symbol) for symbol in self.portfolio.positions}
+
+    def _last_price(self, symbol: str) -> float:
+        price = float(self.last_close[self.column[symbol]])
+        if not math.isfinite(price):
+            raise RuntimeError(f"{symbol} is held but has never had a close price")
+        return price
 
     # ------------------------------------------------------- corporate actions
 
@@ -439,7 +643,12 @@ class Stepper:
     # ------------------------------------------------------------- decisions
 
     def _plan(
-        self, target: TargetPortfolio, equity: int, values: dict[str, int], i: int
+        self,
+        target: TargetPortfolio,
+        equity: int,
+        values: dict[str, int],
+        holdings: dict[str, float],
+        i: int,
     ) -> list[OrderIntent]:
         day = self.panel.sessions[i]
         unknown = sorted(set(target.weights) - set(self.column))
@@ -462,7 +671,7 @@ class Stepper:
         plan = plan_orders(
             target,
             current_weights=self.portfolio.weights(values, equity),
-            quantities=self.portfolio.holdings(),
+            quantities=holdings,
             prices=prices,
             equity_cents=equity,
             config=self.cfg,
@@ -474,62 +683,14 @@ class Stepper:
 
     # ------------------------------------------------------------- execution
 
-    def _execute(
-        self, intents: list[OrderIntent], i: int, reference_row: FloatArray, at: str
-    ) -> None:
-        day = self.panel.sessions[i]
-        marks = {
-            s: (
-                float(reference_row[self.column[s]])
-                if math.isfinite(reference_row[self.column[s]])
-                else p
-            )
-            for s, p in self._held_prices().items()
-        }
-        equity = self.portfolio.equity(marks)
-        planned: list[_Planned] = []
-        for intent in intents:
-            j = self.column[intent.symbol]
-            reference = float(reference_row[j])
-            if not math.isfinite(reference) or reference <= 0:
-                self._skip(intent, day, f"no {at} price on {day}")
-                continue
-            held = self.portfolio.quantity(intent.symbol)
-            estimate = (
-                -held
-                if intent.target_weight == 0
-                else target_quantity(
-                    intent.target_weight, equity, reference, fractional=self.cfg.fractional_shares
-                )
-                - held
-            )
-            slip = self.cfg.slippage_bps(*self._impact_inputs(i, j, estimate))
-            fill_price = self.cfg.fill_price(reference, intent.side, slip)
-            if intent.target_weight == 0:
-                change = -held
-            else:
-                change = (
-                    target_quantity(
-                        intent.target_weight,
-                        equity,
-                        fill_price,
-                        fractional=self.cfg.fractional_shares,
-                    )
-                    - held
-                )
-            if change == 0 or (change > 0) != (intent.side is Side.BUY):
-                self._skip(intent, day, "no trade after rounding to whole shares")
-                continue
-            planned.append(_Planned(intent, j, reference, fill_price, change))
-
-        sells = [p for p in planned if p.quantity < 0]
-        buys = [p for p in planned if p.quantity > 0]
-        for p in sells:
-            self._fill(p, day)
-        self._fit_buys_to_cash(buys, day, equity)
-        for p in buys:
-            if p.quantity > 0:
-                self._fill(p, day)
+    def _execute(self, intents: list[OrderIntent], i: int, at: Literal["open", "close"]) -> None:
+        """Size and fill at the planned prices: the reference engine's own execution."""
+        sized = self.size_trades(intents, i, at)
+        for trade in sized.sells:
+            self.book_fill(trade, i)
+        self.skip_unfunded(sized, i)
+        for trade in sized.buys:
+            self.book_fill(trade, i)
 
     def _impact_inputs(self, i: int, j: int, quantity: float) -> tuple[float, float]:
         """Daily volatility and participation for the impact model, from sessions before ``i``."""
@@ -545,11 +706,13 @@ class Stepper:
             return math.nan, math.nan
         return float(returns.std(ddof=1)), abs(quantity) / float(volumes.mean())
 
-    def _cost(self, p: _Planned) -> int:
+    def _cost(self, p: PlannedTrade) -> int:
         notional = abs(p.quantity) * p.fill_price
         return to_cents(notional) + self.cfg.commission_cents(notional)
 
-    def _fit_buys_to_cash(self, buys: list[_Planned], day: dt.date, equity: int) -> None:
+    def _fit_buys_to_cash(
+        self, buys: list[PlannedTrade], day: dt.date, cash_cents: int, equity: int
+    ) -> list[tuple[OrderIntent, str]]:
         """Insufficient buying power scales every buy down pro rata, with a warning.
 
         Buying power is the cash, plus a margin loan of up to ``gross_cap - 1`` times
@@ -559,11 +722,13 @@ class Stepper:
         to less than the band is skipped, like any other trade that small.
         Otherwise drift would trigger a tiny, commission-paying buy every session.
         Buying back a short to a target of zero is an exit and is never skipped.
+
+        Scales ``buys`` in place and returns those that dropped out, with the reason.
         """
-        cash = self.cfg.buying_power_cents(self.portfolio.cash, equity)
+        cash = self.cfg.buying_power_cents(cash_cents, equity)
         need = sum(self._cost(p) for p in buys)
         if not buys or need <= cash:
-            return
+            return []
         wanted = {id(p): p.quantity for p in buys}
         scale = max(cash, 0) / need
         for _ in range(200):
@@ -577,39 +742,15 @@ class Stepper:
             for p in buys:
                 p.quantity = 0.0
         self._add_warning("Not enough cash for all buys: buys scaled down pro rata", day)
+        unfunded: list[tuple[OrderIntent, str]] = []
         for p in buys:
             change = p.quantity * p.fill_price / (equity / 100) if equity > 0 else 0.0
             if p.intent.target_weight != 0 and change < self.cfg.rebalance_band:
                 p.quantity = 0.0
-                self._skip(p.intent, day, "below the rebalance band after scaling to the cash")
+                unfunded.append((p.intent, "below the rebalance band after scaling to the cash"))
             elif p.quantity <= 0:
-                self._skip(p.intent, day, "no cash left for this buy")
-
-    def _fill(self, p: _Planned, day: dt.date) -> None:
-        side = Side.BUY if p.quantity > 0 else Side.SELL
-        notional = abs(p.quantity) * p.fill_price
-        commission = self.cfg.commission_cents(notional)
-        memo = (
-            f"{side.value.capitalize()} {abs(p.quantity):g} {p.intent.symbol} @ {p.fill_price:.4f} "
-            f"(ref {p.reference:.4f}): {p.intent.reason}"
-        )
-        result = self.portfolio.trade(
-            day, p.intent.symbol, p.quantity, p.reference, p.fill_price, commission, memo
-        )
-        fill = Fill(
-            session=day,
-            symbol=p.intent.symbol,
-            side=side,
-            quantity=abs(p.quantity),
-            reference_price=p.reference,
-            fill_price=p.fill_price,
-            commission=result.commission / 100,
-            slippage_cost=result.slippage / 100,
-            reason=p.intent.reason,
-            decided_on=p.intent.decided_on,
-        )
-        self._fills.append(fill)
-        self._orders.append(OrderRecord(p.intent, "filled", abs(p.quantity), day))
+                unfunded.append((p.intent, "no cash left for this buy"))
+        return unfunded
 
     def _skip(self, intent: OrderIntent, day: dt.date, note: str) -> None:
         self._orders.append(OrderRecord(intent, "skipped", 0.0, day, note))
