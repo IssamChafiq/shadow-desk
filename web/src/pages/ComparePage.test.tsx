@@ -43,14 +43,16 @@ const COMPARE = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 let fetchMock: ReturnType<typeof vi.fn<FetchFn>>
+let compare: unknown
 
 beforeEach(() => {
+  compare = COMPARE
   fetchMock = vi.fn<FetchFn>(async (input) => {
     const url = String(input)
     if (url.startsWith('/api/v1/health')) return json({ status: 'ok', app_version: '0', python_version: '3.12', git_commit: null, paper_only: true, latest_session: null, worker_online: true, queued_jobs: 0, running_jobs: 0 })
     if (url === '/api/v1/strategies') return json([])
     if (url.startsWith('/api/v1/runs?')) return json({ total: 2, items: [summary(A, 'sma_cross', 0.53), summary(B, 'buy_and_hold', 0.6, 'backtrader')] })
-    if (url === '/api/v1/runs/compare') return json(COMPARE)
+    if (url === '/api/v1/runs/compare') return json(compare)
     if (url === '/api/v1/runs/defaults') return json({ engines: [{ name: 'reference', label: 'Reference' }, { name: 'backtrader', label: 'Backtrader' }] })
     return json({ title: 'Not Found', status: 404 }, 404)
   })
@@ -93,10 +95,47 @@ describe('Compare page', () => {
     const cells = (i: number) => within(rows[i]!).getAllByRole('cell')
     expect(cells(1)[2]).toHaveAttribute('data-best', 'true') // Sharpe 0.60
     expect(cells(1)[1]).not.toHaveAttribute('data-best')
-    expect(cells(2)[1]).toHaveAttribute('data-best', 'true') // drawdown -25.8 % beats -34 %
-    expect(cells(3)[1]).not.toHaveAttribute('data-best') // beta is neutral
+    expect(cells(3)[1]).toHaveAttribute('data-best', 'true') // drawdown -25.8 % beats -34 %
+    expect(cells(4)[1]).not.toHaveAttribute('data-best') // beta is neutral
     expect(screen.getByText('price basis differs: adjusted vs raw_with_actions')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'Correlation matrix' })).toBeInTheDocument()
+  })
+
+  it('puts each run its trial count and DSR under its Sharpe, and compares the DSRs', async () => {
+    compare = { ...COMPARE, runs: [COMPARE.runs[0]!, { ...COMPARE.runs[1]!, trials: { ...COMPARE.runs[1]!.trials, trial_count: 7, dsr: 0.8 } }] }
+    renderAt(`/compare?runs=${A},${B}`)
+    const table = await screen.findByRole('table', { name: 'Metrics comparison' })
+    const rows = within(table).getAllByRole('row')
+    const sharpe = within(rows[1]!).getAllByRole('cell')
+    expect(within(sharpe[1]!).getByText('2 trials · DSR 60 %')).toBeInTheDocument()
+    expect(within(sharpe[2]!).getByText('7 trials · DSR 80 %').parentElement).toHaveAccessibleDescription(/trial #2 of its family/)
+    const dsr = within(rows[2]!).getAllByRole('cell')
+    expect(dsr[0]).toHaveTextContent('DSR(higher is better)')
+    expect(dsr[2]).toHaveTextContent('80.0 %')
+    expect(dsr[2]).toHaveAttribute('data-best', 'true')
+    expect(dsr[1]).not.toHaveAttribute('data-best')
+    expect(table).not.toHaveTextContent('· trial #')
+  })
+
+  it('shows a missing DSR as n/a and never marks it best', async () => {
+    compare = { ...COMPARE, runs: [COMPARE.runs[0]!, { ...COMPARE.runs[1]!, trials: { ...COMPARE.runs[1]!.trials, dsr: null } }] }
+    renderAt(`/compare?runs=${A},${B}`)
+    const table = await screen.findByRole('table', { name: 'Metrics comparison' })
+    const dsr = within(within(table).getAllByRole('row')[2]!).getAllByRole('cell')
+    expect(dsr[2]).toHaveTextContent('n/a')
+    expect(dsr[2]).not.toHaveAttribute('data-best')
+    expect(dsr[1]).not.toHaveAttribute('data-best')
+    expect(within(table).getByText('2 trials · DSR n/a')).toBeInTheDocument()
+  })
+
+  it('puts the trial count and DSR next to the Sharpe in the runs table', async () => {
+    renderAt('/compare')
+    const table = await screen.findByRole('table', { name: 'All runs' })
+    const cell = (await within(table).findByText('0.53')).closest('td')!
+    const note = within(cell).getByText('1 trial · DSR 60 %')
+    expect(note.parentElement).toHaveAccessibleDescription(/trial #1 of its family/)
+    expect(note.closest('a, button')).toBeNull()
+    expect(within(table).queryByRole('columnheader', { name: 'Trial' })).not.toBeInTheDocument()
   })
 
   it('names the engine in the runs table only for runs from another engine', async () => {

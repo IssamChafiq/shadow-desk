@@ -16,6 +16,7 @@ export const METRIC_FORMATS: Record<string, MetricFormat> = {
   sortino: { label: 'Sortino', kind: 'ratio' },
   calmar: { label: 'Calmar', kind: 'ratio' },
   psr: { label: 'PSR', kind: 'percent' },
+  dsr: { label: 'DSR', kind: 'percent' },
   max_drawdown: { label: 'Max drawdown', kind: 'percent' },
   max_drawdown_duration: { label: 'Longest drawdown', kind: 'sessions' },
   time_under_water: { label: 'Time under water', kind: 'percent' },
@@ -40,7 +41,25 @@ export const METRIC_FORMATS: Record<string, MetricFormat> = {
   round_trips: { label: 'Round trips', kind: 'integer' },
 }
 
+/**
+ * Help for the DSR, which the API does not list with the run's stored metrics: it is
+ * computed when read, because every later trial of the family lowers it.
+ */
+export const DSR_DEFINITION =
+  'Deflated Sharpe Ratio (Bailey & Lopez de Prado 2014): probability that the true Sharpe is above the best Sharpe expected by luck alone ' +
+  'among the N configurations tried so far in the research family. ' +
+  'DSR = Φ((SR − SR0) × √(n − 1) / √(1 − g3 × SR + (g4 − 1) / 4 × SR²)), ' +
+  'with SR0 = √V × ((1 − γ) × Φ⁻¹(1 − 1/N) + γ × Φ⁻¹(1 − 1/(N × e))). ' +
+  'SR is the daily (not annualised) Sharpe of the run, n its number of daily returns, g3 and g4 their skewness and kurtosis (3 for a normal distribution), ' +
+  "V the variance of the trials' daily Sharpes, Φ the normal distribution function and γ = 0.5772. " +
+  'SR0 is 0 with one trial, so the DSR then equals the PSR. n/a when it cannot be computed.'
+
 export function formatMetric(key: string, value: number | null | undefined): string {
+  if (key === 'dsr') {
+    if (value == null) return 'n/a'
+    // A probability is never rounded up to certainty.
+    return value < 1 && value > 0.999 ? '>99.9 %' : formatPercent(value, 1)
+  }
   const kind = METRIC_FORMATS[key]?.kind ?? 'ratio'
   switch (kind) {
     case 'percent':

@@ -117,6 +117,9 @@ describe('Strategies pages', () => {
     expect(parity).not.toHaveTextContent('0')
     const runs = await screen.findByRole('table', { name: 'Runs that use it' })
     expect(within(runs).getByText('sleeve of pairs_coint + sma_cross')).toBeInTheDocument()
+    const sharpe = within(runs).getByText('0.42').closest('td')!
+    expect(within(sharpe).getByText('2 trials · DSR 60 %').parentElement).toHaveAccessibleDescription(/trial #2 of its family/)
+    expect(within(runs).getByText('stack:pairs_coint+sma_cross')).toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('uses=pairs_coint'))).toBe(true)
 
     await user.click(screen.getByRole('button', { name: /Screen/ }))

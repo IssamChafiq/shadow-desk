@@ -65,6 +65,8 @@ const STACK_RUN = {
   trials: { family: 'stack:buy_and_hold+sma_cross', trial_count: 1, dsr: 0.6, expected_max_sharpe: 0.4, post_vault: false },
 }
 
+const NO_DSR_ID = 'r-20261219-150000-abcdef'
+const NO_DSR_RUN = { ...RUN, run_id: NO_DSR_ID, trials: { ...RUN.trials, dsr: null, expected_max_sharpe: null } }
 const BACKTRADER_ID = 'r-20261219-140000-abcdef'
 const BACKTRADER_RUN = { ...RUN, run_id: BACKTRADER_ID, assumptions: { ...RUN.assumptions, engine: 'backtrader' } }
 const ENGINES = [
@@ -87,6 +89,7 @@ beforeEach(() => {
     if (url.startsWith('/api/v1/health')) return json({ status: 'ok', app_version: '0', python_version: '3.12', git_commit: null, paper_only: true, latest_session: null, worker_online: true, queued_jobs: 0, running_jobs: 0 })
     if (url === `/api/v1/runs/${ID}`) return json(RUN)
     if (url === `/api/v1/runs/${STACK_ID}`) return json(STACK_RUN)
+    if (url === `/api/v1/runs/${NO_DSR_ID}`) return json(NO_DSR_RUN)
     if (url === `/api/v1/runs/${BACKTRADER_ID}`) return json(BACKTRADER_RUN)
     if (url === '/api/v1/runs/defaults') return json({ engines: ENGINES })
     if (url === `/api/v1/runs/${STACK_ID}/stack`)
@@ -134,11 +137,44 @@ describe('Run detail page', () => {
     const strip = screen.getByLabelText('Metrics')
     expect(within(strip).getByText('+5.52 %')).toBeInTheDocument()
     expect(within(strip).getByText('-25.80 %')).toBeInTheDocument()
-    expect(within(strip).getByText('trial #3 in family')).toBeInTheDocument()
+    const note = within(strip).getByText('3 trials · DSR 60 %')
+    expect(note.parentElement).toHaveAccessibleDescription(/trial #3 of its family/)
+    expect(within(strip).getByText('60.0 %')).toBeInTheDocument()
+    expect(within(strip).queryByText(/in family/)).not.toBeInTheDocument()
     expect(within(strip).getByText('FAKEB +3.00 %')).toBeInTheDocument()
     expect(screen.getByText('1 warning(s), 1 symbol(s) excluded')).toBeInTheDocument()
     expect(await screen.findByRole('img', { name: 'Equity curve against the benchmark' })).toBeInTheDocument()
     expect(await screen.findByText(/12\.5 bps of equity per year/)).toBeInTheDocument()
+  })
+
+  it('puts the trial count and DSR under the rolling Sharpe chart', async () => {
+    renderAt(`/runs/${ID}`)
+    const chart = await screen.findByRole('img', { name: 'Rolling Sharpe ratio and volatility' })
+    const note = within(chart.parentElement!).getByText('3 trials · DSR 60 %')
+    expect(note.parentElement).toHaveAccessibleDescription(/trial #3 of its family/)
+  })
+
+  it('says n/a for a run without a DSR', async () => {
+    renderAt(`/runs/${NO_DSR_ID}`)
+    const strip = await screen.findByLabelText('Metrics')
+    expect(within(strip).getByText('3 trials · DSR n/a')).toBeInTheDocument()
+    expect(within(strip).getByText('n/a')).toBeInTheDocument()
+  })
+
+  it('explains the DSR with its formula', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    renderAt(`/runs/${ID}`)
+    const strip = await screen.findByLabelText('Metrics')
+    await user.hover(within(strip).getByText('DSR'))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('SR0 = √V × ((1 − γ) × Φ⁻¹(1 − 1/N)')
   })
 
   it('names the engine by its label, not its id', async () => {

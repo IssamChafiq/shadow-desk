@@ -7,6 +7,7 @@ import { useChartTheme } from '@/components/charts/chartTheme'
 import { costOption, drawdownOption, equityOption, exposureOption, monthlyHeatmapOption, rollingOption } from '@/components/charts/options'
 import { Button } from '@/components/ui/button'
 import { ChartCard } from '@/features/runs/detail/ChartCard'
+import { TrialNote } from '@/features/validation/TrialNote'
 import { formatMoney, formatNumber } from '@/lib/format'
 
 /** Equity, drawdown, monthly returns, rolling risk, exposure and cost drag of one run. */
@@ -56,6 +57,9 @@ export function OverviewTab({ run }: { run: RunDetail }) {
         error={analytics.isError}
       >
         {rollingChart && <EChart option={rollingChart} label="Rolling Sharpe ratio and volatility" />}
+        <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+          Whole run: <TrialNote trials={run.trials} trialNumber={run.assumptions.trial_count} />
+        </p>
       </ChartCard>
       <div className="xl:col-span-2">
         <ChartCard title="Monthly returns" description="Compounded within each month; the last column is the whole year." loading={analytics.isLoading} error={analytics.isError}>

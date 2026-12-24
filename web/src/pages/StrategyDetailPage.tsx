@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { FAMILY_LABEL } from '@/features/strategies/families'
 import { ParityBadge } from '@/features/engines/ParityBadge'
 import { useEngineLabel } from '@/features/engines/useEngineLabel'
+import { TrialNote } from '@/features/validation/TrialNote'
 import { formatDateTime, formatNumber } from '@/lib/format'
 import { type JsonSchema, boundsText, fieldSpecs } from '@/lib/schemaForm/schema'
 
@@ -185,7 +186,7 @@ function StrategyRuns({ strategyId }: { strategyId: string }) {
                 <TableHead>Created</TableHead>
                 <TableHead>As</TableHead>
                 <TableHead className="text-right">Sharpe</TableHead>
-                <TableHead className="text-right">Trial</TableHead>
+                <TableHead>Research family</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -201,10 +202,13 @@ function StrategyRuns({ strategyId }: { strategyId: string }) {
                     {r.sleeves?.length ? `sleeve of ${r.sleeves.join(' + ')}` : 'alone'}
                     {r.engine !== 'reference' && <div className="text-[11px] text-muted-foreground">{engineLabel(r.engine)}</div>}
                   </TableCell>
-                  <TableCell className="text-right font-mono text-xs">{formatNumber(r.sharpe)}</TableCell>
                   <TableCell className="text-right font-mono text-xs">
-                    {r.trial_count} of {r.research_family}
+                    {formatNumber(r.sharpe)}
+                    <div>
+                      <TrialNote trials={r.trials} trialNumber={r.trial_count} />
+                    </div>
                   </TableCell>
+                  <TableCell className="font-mono text-xs">{r.research_family}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

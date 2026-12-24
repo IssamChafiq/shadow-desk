@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useEngineLabel } from '@/features/engines/useEngineLabel'
+import { TrialNote } from '@/features/validation/TrialNote'
 import { formatDateTime, formatPercent, formatRatio, formatSignedPercent } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -99,28 +100,27 @@ export function RunsTable({ pageSize = 10, controls = false, selected, onToggle,
               <TableHead className="text-right">CAGR</TableHead>
               <TableHead className="text-right">Sharpe</TableHead>
               <TableHead className="text-right">Max DD</TableHead>
-              <TableHead className="text-right">Trial</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {isLoading &&
               Array.from({ length: 3 }, (_, i) => (
                 <TableRow key={i}>
-                  <TableCell colSpan={selectable ? 10 : 9}>
+                  <TableCell colSpan={selectable ? 9 : 8}>
                     <Skeleton className="h-4 w-full" />
                   </TableCell>
                 </TableRow>
               ))}
             {isError && (
               <TableRow>
-                <TableCell colSpan={selectable ? 10 : 9} className="text-sm text-destructive">
+                <TableCell colSpan={selectable ? 9 : 8} className="text-sm text-destructive">
                   Runs could not be loaded. Is the API running?
                 </TableCell>
               </TableRow>
             )}
             {!isLoading && !isError && runs.length === 0 && (
               <TableRow>
-                <TableCell colSpan={selectable ? 10 : 9} className="py-6 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={selectable ? 9 : 8} className="py-6 text-center text-sm text-muted-foreground">
                   No runs yet. Build one in the Lab.
                 </TableCell>
               </TableRow>
@@ -167,11 +167,13 @@ export function RunsTable({ pageSize = 10, controls = false, selected, onToggle,
                   <TableCell className={cn('text-right font-mono tabular-nums', (run.cagr ?? 0) < 0 && 'text-pnl-down')}>
                     {formatSignedPercent(run.cagr)}
                   </TableCell>
-                  <TableCell className="text-right font-mono tabular-nums">{formatRatio(run.sharpe)}</TableCell>
-                  <TableCell className="text-right font-mono tabular-nums">{formatPercent(run.max_drawdown, 1)}</TableCell>
-                  <TableCell className="text-right font-mono tabular-nums" title={run.research_family}>
-                    #{run.trial_count}
+                  <TableCell className="text-right font-mono tabular-nums">
+                    {formatRatio(run.sharpe)}
+                    <div>
+                      <TrialNote trials={run.trials} trialNumber={run.trial_count} />
+                    </div>
                   </TableCell>
+                  <TableCell className="text-right font-mono tabular-nums">{formatPercent(run.max_drawdown, 1)}</TableCell>
                 </TableRow>
               )
             })}

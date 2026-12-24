@@ -15,10 +15,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useEngineLabel } from '@/features/engines/useEngineLabel'
 import { ChartCard } from '@/features/runs/detail/ChartCard'
 import { RunsTable } from '@/features/runs/RunsTable'
-import { bestIndexes, formatMetric, metricLabel } from '@/features/runs/metricFormat'
+import { bestIndexes, DSR_DEFINITION, formatMetric, metricLabel } from '@/features/runs/metricFormat'
+import { TrialNote } from '@/features/validation/TrialNote'
 import { cn } from '@/lib/utils'
 
 const MAX_RUNS = 6
@@ -101,6 +103,10 @@ function CompareView({ result }: { result: CompareResult }) {
   const correlation = useMemo(() => correlationOption(theme, labels, result.correlation), [theme, result, labels])
   const first = result.sessions[0]
   const last = result.sessions[result.sessions.length - 1]
+  // The API's metrics are those stored with each run; the DSR is as of now, so its row is added here.
+  const rows = result.metrics.flatMap((row) =>
+    row.key === 'sharpe' ? [row, { key: 'dsr', direction: 'higher', values: result.runs.map((r) => r.trials.dsr) }] : [row],
+  )
 
   return (
     <div className="grid gap-4">
@@ -139,19 +145,30 @@ function CompareView({ result }: { result: CompareResult }) {
                   </Link>
                   <div className="text-[11px] font-normal text-muted-foreground">{engineLabel(String(r.assumptions.engine))} engine</div>
                   <div className="text-[11px] font-normal text-muted-foreground">
-                    {r.first_session} → {r.last_session} · trial #{String(r.assumptions.trial_count)}
+                    {r.first_session} → {r.last_session}
                   </div>
                 </TableHead>
               ))}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {result.metrics.map((row) => {
+            {rows.map((row) => {
               const best = new Set(bestIndexes(row.values, row.direction))
               return (
                 <TableRow key={row.key}>
                   <TableCell className="text-sm">
-                    {metricLabel(row.key)}
+                    {row.key === 'dsr' ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span tabIndex={0} className="cursor-help underline decoration-dotted underline-offset-2">
+                            {metricLabel(row.key)}
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent className="max-w-xs">{DSR_DEFINITION}</TooltipContent>
+                      </Tooltip>
+                    ) : (
+                      metricLabel(row.key)
+                    )}
                     {row.direction !== 'neutral' && (
                       <span className="ml-1 text-[11px] text-muted-foreground">({directionHint(row.key, row.direction)})</span>
                     )}
@@ -163,6 +180,11 @@ function CompareView({ result }: { result: CompareResult }) {
                       className={cn('text-right font-mono tabular-nums', best.has(i) && 'bg-pnl-up/15 font-semibold')}
                     >
                       {formatMetric(row.key, v)}
+                      {row.key === 'sharpe' && (
+                        <div>
+                          <TrialNote trials={result.runs[i]!.trials} trialNumber={Number(result.runs[i]!.assumptions.trial_count)} />
+                        </div>
+                      )}
                     </TableCell>
                   ))}
                 </TableRow>

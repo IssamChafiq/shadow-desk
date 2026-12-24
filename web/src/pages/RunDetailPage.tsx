@@ -77,7 +77,8 @@ function RunDetailView({ run }: { run: RunDetail }) {
         metrics={run.metrics}
         benchmark={run.benchmark ? { symbol: run.benchmark.symbol, metrics: run.benchmark.metrics } : null}
         definitions={run.metric_definitions}
-        trialCount={run.assumptions.trial_count}
+        trials={run.trials}
+        trialNumber={run.assumptions.trial_count}
       />
       {run.data_changed && (
         <Alert>
