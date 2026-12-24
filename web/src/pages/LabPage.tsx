@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { FlaskConical, Layers, Lock, Play, Sparkles } from 'lucide-react'
+import { FlaskConical, Layers, Lock, LockOpen, Play, Sparkles } from 'lucide-react'
 import { RadioGroup } from 'radix-ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, FormProvider, type Resolver, useForm, useWatch } from 'react-hook-form'
@@ -10,7 +10,8 @@ import { useCreateRun, useGetRun, useGetRunDefaults, useGetTrials } from '@/api/
 import { useListOverlays, useListPresets, useListStrategies } from '@/api/generated/endpoints/strategies/strategies'
 import { useGetHealth } from '@/api/generated/endpoints/system/system'
 import { useListUniverses } from '@/api/generated/endpoints/universes/universes'
-import type { RunDefaults, StrategyOut, UniverseOut } from '@/api/generated/model'
+import { useGetVault } from '@/api/generated/endpoints/vault/vault'
+import type { RunDefaults, StrategyOut, UniverseOut, VaultOut } from '@/api/generated/model'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -32,18 +33,20 @@ import {
   fromRunConfig,
   labSchema,
   loadDraft,
+  overlapsVault,
   presetRange,
   researchFamily,
   saveDraft,
   stackFamily,
   toRunRequest,
+  vaultProblem,
 } from '@/features/lab/labForm'
 import { OverlayBuilder } from '@/features/lab/OverlayBuilder'
 import { SleevesBuilder } from '@/features/lab/SleevesBuilder'
 import { ParityBadge } from '@/features/engines/ParityBadge'
 import { JobCard } from '@/features/jobs/JobCard'
 import { RunsTable } from '@/features/runs/RunsTable'
-import { parseSymbols } from '@/lib/format'
+import { formatSession, parseSymbols } from '@/lib/format'
 import { mapProblem } from '@/lib/schemaForm/problems'
 import { SchemaFields } from '@/lib/schemaForm/SchemaFields'
 import { type JsonSchema, fieldSpecs } from '@/lib/schemaForm/schema'
@@ -71,10 +74,35 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10)
 }
 
-function defaultValues(strategies: StrategyOut[], universes: UniverseOut[], defaults: RunDefaults, latest: string): LabValues {
+/** Where the vault stands, in one line. An unknown state is never shown as "no vault". */
+function VaultNote({ vault, loading }: { vault: VaultOut | null; loading: boolean }) {
+  const Icon = vault && !vault.locked ? LockOpen : Lock
+  let text: string
+  if (!vault) {
+    text = loading ? 'Checking the vault…' : 'Vault state unknown: the server still checks the dates when you run.'
+  } else {
+    const period = `${formatSession(vault.start)} to ${formatSession(vault.end)}`
+    if (!vault.locked) text = `Vault unlocked (${period}): later runs are tagged post-vault.`
+    else if (vault.unlocks.length > 0) text = `Vault locked: ${period}. After an earlier unlock, runs are still tagged post-vault.`
+    else text = `Vault locked: ${period}.`
+  }
+  return (
+    <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
+      <Icon className="size-3" aria-hidden /> {text}
+    </span>
+  )
+}
+
+function defaultValues(
+  strategies: StrategyOut[],
+  universes: UniverseOut[],
+  defaults: RunDefaults,
+  latest: string,
+  vault: VaultOut | null,
+): LabValues {
   const strategy = strategies.find((s) => s.id === 'sma_cross') ?? strategies[0]!
   const universe = universes.find((u) => u.name === strategy.default_universe)?.name ?? universes[0]?.name ?? ''
-  const { start, end } = presetRange('10y', latest, null)
+  const { start, end } = presetRange('10y', latest, null, vault)
   return {
     mode: 'single',
     sleeves: [],
@@ -106,6 +134,9 @@ export function LabPage() {
   const universesQuery = useListUniverses()
   const health = useGetHealth({ query: { retry: false } })
   const fromRun = useGetRun(fromId ?? '', { query: { enabled: Boolean(fromId) } })
+  // Not waited for: the form works without it, and the server checks every run.
+  const vaultQuery = useGetVault()
+  const vault = vaultQuery.data?.status === 200 ? vaultQuery.data.data : null
 
   const strategies = strategiesQuery.data?.status === 200 ? strategiesQuery.data.data : null
   const defaults = defaultsQuery.data?.status === 200 ? defaultsQuery.data.data : null
@@ -119,11 +150,11 @@ export function LabPage() {
   const failed = strategiesQuery.isError || defaultsQuery.isError || universesQuery.isError
   const initial = useMemo(() => {
     if (!strategies || !defaults || !universes || waitingForClone || waitingForHealth || strategies.length === 0) return null
-    if (cloned) return fromRunConfig(cloned.config)
+    if (cloned) return { values: fromRunConfig(cloned.config), isDefault: false }
     const draft = loadDraft()
-    if (draft && strategies.some((s) => s.id === draft.strategy)) return draft
-    return defaultValues(strategies, universes, defaults, latest)
-  }, [strategies, defaults, universes, waitingForClone, waitingForHealth, cloned, latest])
+    if (draft && strategies.some((s) => s.id === draft.strategy)) return { values: draft, isDefault: false }
+    return { values: defaultValues(strategies, universes, defaults, latest, vault), isDefault: true }
+  }, [strategies, defaults, universes, waitingForClone, waitingForHealth, cloned, latest, vault])
 
   return (
     <>
@@ -151,7 +182,10 @@ export function LabPage() {
       {initial && strategies && defaults && universes && (
         <LabForm
           key={cloned?.run_id ?? 'draft'}
-          initial={initial}
+          initial={initial.values}
+          defaultDates={initial.isDefault}
+          vault={vault}
+          vaultLoading={vaultQuery.isPending}
           strategies={strategies}
           defaults={defaults}
           universes={universes}
@@ -165,6 +199,10 @@ export function LabPage() {
 
 interface LabFormProps {
   initial: LabValues
+  /** The initial dates are the app's own choice, not the user's or a prefill's. */
+  defaultDates: boolean
+  vault: VaultOut | null
+  vaultLoading: boolean
   strategies: StrategyOut[]
   defaults: RunDefaults
   universes: UniverseOut[]
@@ -172,7 +210,7 @@ interface LabFormProps {
   clonedFrom: string | null
 }
 
-function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom }: LabFormProps) {
+function LabForm({ initial, defaultDates, vault, vaultLoading, strategies, defaults, universes, latest, clonedFrom }: LabFormProps) {
   const navigate = useNavigate()
   const executionSpecs = useMemo(() => fieldSpecs(defaults.execution_schema as JsonSchema), [defaults])
   const schemaRef = useRef<ReturnType<typeof labSchema> | null>(null)
@@ -183,9 +221,9 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
   const form = useForm<LabValues>({ defaultValues: initial, resolver })
   const { register, control, setValue, handleSubmit, setError, formState } = form
 
-  const [strategyId, target, universe, symbolsText, universeVersion, execution, mode, sleeves, chosenOverlays, engine, priceBasis] = useWatch({
+  const [strategyId, target, universe, symbolsText, universeVersion, execution, mode, sleeves, chosenOverlays, engine, priceBasis, start, end] = useWatch({
     control,
-    name: ['strategy', 'target', 'universe', 'symbols', 'universe_version', 'execution', 'mode', 'sleeves', 'overlays', 'engine', 'price_basis'],
+    name: ['strategy', 'target', 'universe', 'symbols', 'universe_version', 'execution', 'mode', 'sleeves', 'overlays', 'engine', 'price_basis', 'start', 'end'],
   })
   const stack = mode === 'stack'
   const strategy = strategies.find((s) => s.id === strategyId) ?? strategies[0]!
@@ -197,6 +235,19 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
 
   // The draft survives navigation (sessionStorage), so a half-built run is never lost.
   useEffect(() => form.subscribe({ formState: { values: true }, callback: ({ values }) => saveDraft(values) }), [form])
+
+  // The vault may answer after the form is shown: untouched default dates then stop before it.
+  const unconfirmedDates = useRef(defaultDates ? { start: initial.start, end: initial.end } : null)
+  useEffect(() => {
+    const shown = unconfirmedDates.current
+    if (!shown || !vault) return
+    unconfirmedDates.current = null
+    if (form.getValues('start') !== shown.start || form.getValues('end') !== shown.end) return
+    const range = presetRange('10y', latest, null, vault)
+    if (range.start !== shown.start) setValue('start', range.start)
+    if (range.end !== shown.end) setValue('end', range.end)
+  }, [form, setValue, vault, latest])
+  const vaultWarning = vault && overlapsVault(vault, start, end) ? vaultProblem(vault) : undefined
 
   const coverage = useListDataSymbols({ universe }, { query: { enabled: target === 'universe' && Boolean(universe) } })
   const quality = useGetDataQuality()
@@ -292,7 +343,8 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
   }
 
   const applyPreset = (preset: Preset) => {
-    const range = presetRange(preset, latest, earliest)
+    const range = presetRange(preset, latest, earliest, vault)
+    form.clearErrors(['start', 'end'])
     setValue('start', range.start, { shouldDirty: true })
     setValue('end', range.end, { shouldDirty: true })
   }
@@ -323,6 +375,7 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
   }
 
   const error = (name: keyof LabValues) => formState.errors[name]?.message as string | undefined
+  const endProblem = error('end') ?? vaultWarning
   const byFamily = new Map<string, StrategyOut[]>()
   for (const s of strategies) byFamily.set(s.family, [...(byFamily.get(s.family) ?? []), s])
 
@@ -538,8 +591,14 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="end">End</Label>
-                  <Input id="end" type="date" aria-invalid={error('end') ? true : undefined} {...register('end')} />
-                  {error('end') && <p role="alert" className="text-xs text-destructive">{error('end')}</p>}
+                  <Input
+                    id="end"
+                    type="date"
+                    aria-invalid={endProblem ? true : undefined}
+                    aria-describedby={endProblem ? 'end-problem' : undefined}
+                    {...register('end')}
+                  />
+                  {endProblem && <p id="end-problem" role="alert" className="text-xs text-destructive">{endProblem}</p>}
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -548,9 +607,7 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
                     {p === 'max' ? 'Max available' : p === 'ytd' ? 'YTD' : `Last ${p.replace('y', ' years')}`}
                   </Button>
                 ))}
-                <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
-                  <Lock className="size-3" aria-hidden /> No vault boundary yet (not available yet)
-                </span>
+                <VaultNote vault={vault} loading={vaultLoading} />
               </div>
             </CardContent>
           </Card>

@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { SettingsResponse } from '@/api/generated/model'
+import type { SettingsResponse, VaultOut } from '@/api/generated/model'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { THEME_STORAGE_KEY, setTheme } from '@/lib/theme'
 
@@ -36,6 +36,7 @@ type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Respons
 let fetchMock: ReturnType<typeof vi.fn<FetchFn>>
 let server: SettingsResponse
 let rejection: unknown
+let vault: VaultOut
 
 const puts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => JSON.parse(String(init?.body)))
 
@@ -44,7 +45,9 @@ beforeEach(() => {
   setTheme('dark')
   server = fakeSettings()
   rejection = null
-  fetchMock = vi.fn<FetchFn>(async (_input, init) => {
+  vault = { start: '2025-12-17', end: '2026-12-16', locked: true, source: 'today', unlocks: [] }
+  fetchMock = vi.fn<FetchFn>(async (input, init) => {
+    if (String(input) === '/api/v1/vault') return json(vault)
     if (init?.method !== 'PUT') return json(server)
     if (rejection) return json(rejection, 422)
     server = { ...server, ...JSON.parse(String(init.body)) }
@@ -140,6 +143,68 @@ describe('Settings page', () => {
     await user.click(costs.getByRole('button', { name: 'Save cost defaults' }))
     await vi.waitFor(() => expect(puts()).toHaveLength(1))
     expect(puts()[0].costs.commission_bps).toBeNull()
+  })
+
+  it('saves the vault dates and reloads the vault', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    const section = await region('Vault')
+    await section.findByText('Locked')
+    const save = section.getByRole('button', { name: 'Save vault' })
+    expect(save).toBeDisabled()
+    await user.type(section.getByLabelText('Vault start'), '2025-01-01')
+    await user.type(section.getByLabelText('Vault end'), '2026-12-31')
+    vault = { ...vault, start: '2025-01-01', end: '2026-12-31', source: 'settings' }
+    await user.click(save)
+    expect(await section.findByText('2025-01-01 to 2026-12-31')).toBeInTheDocument()
+    expect(puts()).toEqual([{ vault: { start: '2025-01-01', end: '2026-12-31' } }])
+    expect(save).toBeDisabled()
+  })
+
+  it('sends empty vault dates as null, for the automatic period', async () => {
+    const user = userEvent.setup()
+    server.vault = { start: '2025-01-01', end: '2026-12-31' }
+    renderPage()
+    const section = await region('Vault')
+    await user.clear(section.getByLabelText('Vault start'))
+    await user.clear(section.getByLabelText('Vault end'))
+    await user.click(section.getByRole('button', { name: 'Save vault' }))
+    await vi.waitFor(() => expect(puts()).toEqual([{ vault: { start: null, end: null } }]))
+  })
+
+  it('shows the refusal of a smaller vault at the start date', async () => {
+    const message = 'The vault 2025-12-17 to 2026-12-16 is locked: the new period must contain all of it.'
+    rejection = { title: 'Validation failed', status: 422, errors: [{ loc: ['body', 'vault.start'], msg: message, type: 'value_error' }] }
+    const user = userEvent.setup()
+    renderPage()
+    const section = await region('Vault')
+    const start = section.getByLabelText('Vault start')
+    await user.type(start, '2026-01-01')
+    await user.type(section.getByLabelText('Vault end'), '2026-06-30')
+    await user.click(section.getByRole('button', { name: 'Save vault' }))
+    expect(await section.findByText(message)).toBeInTheDocument()
+    expect(start).toHaveAttribute('aria-invalid', 'true')
+    expect(start).toHaveAccessibleDescription(new RegExp('must contain all of it'))
+    expect(start).toHaveValue('2026-01-01')
+  })
+
+  it('unlocks the vault and logs it', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    const section = await region('Vault')
+    await user.click(await section.findByRole('button', { name: /Unlock the vault/ }))
+    const dialog = within(await screen.findByRole('dialog'))
+    await user.type(dialog.getByLabelText('Reason'), 'Final test of the stack')
+    await user.type(dialog.getByLabelText('Type "unlock" to confirm'), 'unlock')
+    vault = {
+      ...vault,
+      locked: false,
+      unlocks: [{ unlocked_at: '2026-12-18T10:00:00Z', period_start: vault.start, period_end: vault.end, reason: 'Final test of the stack' }],
+    }
+    await user.click(dialog.getByRole('button', { name: 'Unlock the vault' }))
+    expect(await section.findByText('Unlocked')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(section.getByRole('listitem')).toHaveTextContent('Final test of the stack')
   })
 
   it('switches the theme', async () => {

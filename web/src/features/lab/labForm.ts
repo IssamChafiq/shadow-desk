@@ -8,7 +8,7 @@
 import { z } from 'zod'
 
 import { RunRequestEngine as ENGINES } from '@/api/generated/model'
-import type { OverlaySpec, PresetOut, RunConfig, RunRequest, RunRequestEngine, SleeveSpec } from '@/api/generated/model'
+import type { OverlaySpec, PresetOut, RunConfig, RunRequest, RunRequestEngine, SleeveSpec, VaultOut } from '@/api/generated/model'
 import { parseSymbols } from '@/lib/format'
 import { type FieldSpec, zodFor } from '@/lib/schemaForm/schema'
 
@@ -200,21 +200,64 @@ function shiftYears(iso: string, years: number): string {
   return date.toISOString().slice(0, 10)
 }
 
+export type VaultPeriod = Pick<VaultOut, 'start' | 'end' | 'locked'>
+
+function addDays(iso: string, days: number): string {
+  const [y, m, d] = iso.split('-').map(Number) as [number, number, number]
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
+}
+
+/**
+ * Whether a run over ``[start, end]`` would look into the locked hold-out. The
+ * server's rule: any shared day, both ends included. Data before ``start`` that
+ * only warms up indicators does not count.
+ */
+export function overlapsVault(vault: VaultPeriod | null | undefined, start: string, end: string): boolean {
+  if (!vault?.locked || !ISO_DATE.test(start) || !ISO_DATE.test(end)) return false
+  return start <= vault.end && end >= vault.start
+}
+
+/** Why the API will refuse such a run, in the words it uses. */
+export function vaultProblem(vault: VaultPeriod): string {
+  return `${vault.start} to ${vault.end} is the vault, kept untouched for a final test. End the run by ${addDays(vault.start, -1)}, or unlock the vault in Settings.`
+}
+
+function rangeEnding(preset: Preset, end: string, earliest: string | null): { start: string; end: string } {
+  switch (preset) {
+    case '5y':
+      return { start: shiftYears(end, 5), end }
+    case '10y':
+      return { start: shiftYears(end, 10), end }
+    case 'ytd':
+      return { start: `${end.slice(0, 4)}-01-01`, end }
+    case 'max':
+      return { start: earliest ?? shiftYears(end, 20), end }
+  }
+}
+
 /**
  * Start and end of a date preset. ``latest`` is the last stored session (the
  * end of every preset); ``earliest`` the first date any symbol has data.
+ *
+ * A preset that would reach into a locked vault ends the day before it instead,
+ * keeping its length. "Max" takes the part after the vault when that is longer,
+ * so that a vault far in the past does not cut off all the data since.
  */
-export function presetRange(preset: Preset, latest: string, earliest: string | null): { start: string; end: string } {
-  switch (preset) {
-    case '5y':
-      return { start: shiftYears(latest, 5), end: latest }
-    case '10y':
-      return { start: shiftYears(latest, 10), end: latest }
-    case 'ytd':
-      return { start: `${latest.slice(0, 4)}-01-01`, end: latest }
-    case 'max':
-      return { start: earliest ?? shiftYears(latest, 20), end: latest }
+export function presetRange(
+  preset: Preset,
+  latest: string,
+  earliest: string | null,
+  vault: VaultPeriod | null = null,
+): { start: string; end: string } {
+  const plain = rangeEnding(preset, latest, earliest)
+  if (!vault || !overlapsVault(vault, plain.start, plain.end)) return plain
+  const before = rangeEnding(preset, addDays(vault.start, -1), earliest)
+  if (preset === 'max') {
+    const after = { start: addDays(vault.end, 1), end: latest }
+    const span = (range: { start: string; end: string }) => Date.parse(range.end) - Date.parse(range.start)
+    if (span(after) > span(before)) return after
   }
+  return before
 }
 
 /** The form filled with a preset's sleeves and overlays (other fields kept). */

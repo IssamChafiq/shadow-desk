@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SectionForm, type SettingsField } from '@/features/settings/SectionForm'
+import { VaultSection } from '@/features/vault/VaultSection'
 import { type Theme, setTheme, useTheme } from '@/lib/theme'
 
 const SCHEDULE_FIELDS: SettingsField[] = [
@@ -87,6 +88,7 @@ function ApiSections() {
         ))}
       </SectionForm>
       <SectionForm section="features" title="Feature flags" description="Optional parts of the app." fields={FEATURE_FIELDS} data={data} />
+      <VaultSection data={data} />
     </>
   )
 }
@@ -94,7 +96,7 @@ function ApiSections() {
 export function SettingsPage() {
   return (
     <>
-      <PageHeader title="Settings" description="Schedule, cost defaults, feature flags and theme." />
+      <PageHeader title="Settings" description="Schedule, cost defaults, feature flags, the vault and theme." />
       <div className="max-w-2xl space-y-4">
         <ApiSections />
         <ThemeCard />

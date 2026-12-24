@@ -5,7 +5,9 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { VaultOut } from '@/api/generated/model'
 import { AppProviders } from '@/AppProviders'
+import { presetRange } from '@/features/lab/labForm'
 import { routes } from '@/routes'
 
 // Synthetic fixtures (FAKE* symbols): never real market data.
@@ -138,14 +140,23 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 let fetchMock: ReturnType<typeof vi.fn<FetchFn>>
 let runResponse: () => Response
+let vaultResponse: () => Response | Promise<Response>
+
+/** A locked vault far in the past, so that it is out of the way unless a test moves it. */
+const PAST_VAULT: VaultOut = { start: '1990-01-01', end: '1990-12-31', locked: true, source: 'settings', unlocks: [] }
+/** The year up to the last stored session, as the app picks it. */
+const RECENT_VAULT: VaultOut = { start: '2025-12-18', end: '2026-12-17', locked: true, source: 'today', unlocks: [] }
+const REFUSAL = '2025-12-18 to 2026-12-17 is the vault, kept untouched for a final test. End the run by 2025-12-17, or unlock the vault in Settings.'
 
 beforeEach(() => {
   sessionStorage.clear()
+  vaultResponse = () => json(PAST_VAULT)
   runResponse = () => json({ job_id: 'job9', state: 'queued' }, 202)
   fetchMock = vi.fn<FetchFn>(async (input, init) => {
     const url = String(input)
     const method = init?.method ?? 'GET'
     if (url.startsWith('/api/v1/health')) return json({ status: 'ok', app_version: '0', python_version: '3.12', git_commit: null, paper_only: true, latest_session: '2026-12-17', worker_online: true, queued_jobs: 0, running_jobs: 0 })
+    if (url === '/api/v1/vault') return vaultResponse()
     if (url === '/api/v1/strategies') return json(STRATEGIES)
     if (url === '/api/v1/overlays') return json(OVERLAYS)
     if (url === '/api/v1/presets') return json(PRESETS)
@@ -184,6 +195,7 @@ function renderLab(path = '/lab') {
       <RouterProvider router={router} />
     </AppProviders>,
   )
+  return router
 }
 
 function posted(): Record<string, unknown> {
@@ -412,5 +424,157 @@ describe('Lab page', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/stage order/)
     await user.click(screen.getByRole('button', { name: 'Remove Volatility target' }))
     expect(list()).toHaveLength(1)
+  })
+})
+
+const dates = () => [screen.getByLabelText<HTMLInputElement>('Start').value, screen.getByLabelText<HTMLInputElement>('End').value]
+
+async function setDate(user: ReturnType<typeof userEvent.setup>, label: 'Start' | 'End', value: string) {
+  const input = screen.getByLabelText(label)
+  await user.clear(input)
+  await user.type(input, value)
+}
+
+describe('Lab page and the vault', () => {
+  it('shows the vault and ends the default period and the presets the day before it', async () => {
+    vaultResponse = () => json(RECENT_VAULT)
+    const user = userEvent.setup()
+    renderLab()
+    expect(await screen.findByText('Vault locked: 2025-12-18 to 2026-12-17.')).toBeInTheDocument()
+    await screen.findByLabelText('Fast')
+    await waitFor(() => expect(dates()).toEqual(['2015-12-17', '2025-12-17']))
+    await user.click(screen.getByRole('button', { name: 'Last 5 years' }))
+    expect(dates()).toEqual(['2020-12-17', '2025-12-17'])
+    await user.click(screen.getByRole('button', { name: 'YTD' }))
+    expect(dates()).toEqual(['2025-01-01', '2025-12-17'])
+    await user.click(screen.getByRole('button', { name: 'Max available' }))
+    expect(dates()).toEqual(['2005-12-17', '2025-12-17'])
+    expect(screen.queryByText(/is the vault/)).not.toBeInTheDocument()
+  })
+
+  it('explains an overlap before submitting, the last allowed day being the boundary', async () => {
+    vaultResponse = () => json(RECENT_VAULT)
+    const user = userEvent.setup()
+    renderLab()
+    await screen.findByText(/Vault locked/)
+    await screen.findByLabelText('Fast')
+    await setDate(user, 'End', '2025-12-18')
+    expect(screen.getByText(REFUSAL)).toBeInTheDocument()
+    expect(screen.getByLabelText('End')).toHaveAttribute('aria-invalid', 'true')
+    await setDate(user, 'End', '2025-12-17')
+    expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument()
+  })
+
+  it('allows a run entirely after the vault', async () => {
+    const user = userEvent.setup()
+    vaultResponse = () => json({ ...PAST_VAULT, start: '2020-01-01', end: '2020-12-31' })
+    renderLab()
+    await screen.findByText(/Vault locked/)
+    await screen.findByLabelText('Fast')
+    await setDate(user, 'End', '2026-12-17')
+    await setDate(user, 'Start', '2020-12-31')
+    expect(screen.getByText(/is the vault/)).toBeInTheDocument()
+    await setDate(user, 'Start', '2021-01-01')
+    expect(screen.queryByText(/is the vault/)).not.toBeInTheDocument()
+  })
+
+  it('moves untouched default dates when the vault answers late', async () => {
+    let answer!: (response: Response) => void
+    vaultResponse = () => new Promise<Response>((resolve) => (answer = resolve))
+    renderLab()
+    await screen.findByLabelText('Fast')
+    expect(screen.getByText('Checking the vault…')).toBeInTheDocument()
+    expect(dates()).toEqual(['2016-12-17', '2026-12-17'])
+    answer(json(RECENT_VAULT))
+    await waitFor(() => expect(dates()).toEqual(['2015-12-17', '2025-12-17']))
+  })
+
+  it('keeps dates the user set when the vault answers late, and shows the problem', async () => {
+    let answer!: (response: Response) => void
+    vaultResponse = () => new Promise<Response>((resolve) => (answer = resolve))
+    const user = userEvent.setup()
+    renderLab()
+    await screen.findByLabelText('Fast')
+    await setDate(user, 'Start', '2019-01-02')
+    answer(json(RECENT_VAULT))
+    expect(await screen.findByText(REFUSAL)).toBeInTheDocument()
+    expect(dates()).toEqual(['2019-01-02', '2026-12-17'])
+  })
+
+  it('keeps the dates of a cloned run that reaches into the vault', async () => {
+    vaultResponse = () => json(RECENT_VAULT)
+    const config = { strategy: 'sma_cross', params: { fast: 10, slow: 30 }, universe: 'fake_universe', universe_version: 1, start: '2020-01-02', end: '2026-06-30', execution: DEFAULTS.execution }
+    const base = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input, init) => (String(input) === '/api/v1/runs/r1' ? json({ run_id: 'r1', config }) : base(input, init)))
+    renderLab('/lab?from=r1')
+    expect(await screen.findByText(REFUSAL)).toBeInTheDocument()
+    expect(dates()).toEqual(['2020-01-02', '2026-06-30'])
+  })
+
+  it('does not claim there is no vault when it cannot be read, and shows the refusal at the end date', async () => {
+    vaultResponse = () => json({ title: 'Internal Server Error', status: 500 }, 500)
+    runResponse = () => json({ title: 'Validation failed', status: 422, errors: [{ loc: ['body', 'end'], msg: REFUSAL, type: 'value_error' }] }, 422)
+    const user = userEvent.setup()
+    renderLab()
+    expect(await screen.findByText(/Vault state unknown/)).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /Run backtest/ }))
+    expect(await screen.findByText(REFUSAL)).toBeInTheDocument()
+    expect(screen.getByLabelText('End')).toHaveAccessibleDescription(REFUSAL)
+    expect(posted()).toMatchObject({ end: '2026-12-17' })
+  })
+
+  it('allows the dates after the vault is unlocked in Settings', async () => {
+    let vault = RECENT_VAULT
+    vaultResponse = () => json(vault)
+    const base = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url === '/api/v1/settings') {
+        return json({ schedule: {}, costs: {}, features: {}, vault: { start: null, end: null }, sources: {} })
+      }
+      if (url === '/api/v1/vault/unlock') {
+        vault = { ...vault, locked: false }
+        return json(vault)
+      }
+      return base(input, init)
+    })
+    const user = userEvent.setup()
+    const router = renderLab()
+    await screen.findByText(/Vault locked/)
+    await screen.findByLabelText('Fast')
+    await setDate(user, 'End', '2026-06-30')
+    expect(screen.getByText(REFUSAL)).toBeInTheDocument()
+
+    await router.navigate('/settings')
+    await user.click(await screen.findByRole('button', { name: /Unlock the vault/ }))
+    const dialog = within(await screen.findByRole('dialog'))
+    await user.type(dialog.getByLabelText('Reason'), 'Final test of the stack')
+    await user.type(dialog.getByLabelText('Type "unlock" to confirm'), 'unlock')
+    await user.click(dialog.getByRole('button', { name: 'Unlock the vault' }))
+    expect(await screen.findByText('Unlocked')).toBeInTheDocument()
+
+    await router.navigate('/lab')
+    expect(await screen.findByText(/Vault unlocked .*tagged post-vault/)).toBeInTheDocument()
+    expect(dates()[1]).toBe('2026-06-30')
+    expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Last 10 years' }))
+    expect(dates()).toEqual(['2016-12-17', '2026-12-17'])
+  })
+})
+
+describe('date presets and the vault', () => {
+  const latest = '2026-12-17'
+  const past = { start: '1990-01-01', end: '1990-12-31', locked: true }
+
+  it('leaves a preset that does not overlap alone', () => {
+    expect(presetRange('10y', latest, '1985-01-02', past)).toEqual({ start: '2016-12-17', end: latest })
+  })
+
+  it('takes the longer side of a past vault for "max"', () => {
+    expect(presetRange('max', latest, '1985-01-02', past)).toEqual({ start: '1991-01-01', end: latest })
+  })
+
+  it('ignores an unlocked vault', () => {
+    expect(presetRange('5y', latest, null, { ...RECENT_VAULT, locked: false })).toEqual({ start: '2021-12-17', end: latest })
   })
 })
