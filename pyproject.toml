@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-nautilus = []
+nautilus = ["nautilus-trader==1.231.0"]
 ai = []
 
 [project.scripts]
@@ -89,12 +89,16 @@ warn_unreachable = true
 module = [
     "yfinance", "yfinance.*", "exchange_calendars", "exchange_calendars.*",
     "statsmodels", "statsmodels.*", "scipy", "scipy.*", "backtrader", "backtrader.*",
+    "nautilus_trader", "nautilus_trader.*",
 ]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-# Backtrader is driven by subclassing its untyped classes.
-module = "shadowdesk.engines.backtrader_adapter.engine"
+# Backtrader and NautilusTrader are driven by subclassing their untyped classes.
+module = [
+    "shadowdesk.engines.backtrader_adapter.engine",
+    "shadowdesk.engines.nautilus_adapter.engine",
+]
 disallow_subclassing_any = false
 
 [tool.pydantic-mypy]
@@ -107,7 +111,11 @@ warn_required_dynamic_aliases = true
 testpaths = ["tests"]
 pythonpath = ["tests"]  # shared helpers in tests/_support
 addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # NautilusTrader 1.231.0 still calls it when a backtest starts.
+    "ignore:Timestamp.utcnow is deprecated:pandas.errors.Pandas4Warning",
+]
 markers = [
     "parity: cross-engine parity tests (just test-parity)",
 ]
