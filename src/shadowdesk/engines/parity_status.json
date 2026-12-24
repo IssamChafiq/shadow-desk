@@ -1,0 +1,166 @@
+{
+  "engine_versions": {
+    "backtrader": "1.9.78.123",
+    "nautilus": "1.231.0"
+  },
+  "results": {
+    "backtrader": {
+      "bollinger_mr": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (961 trades, identical equity).",
+        "status": "exact",
+        "trades": 961
+      },
+      "buy_and_hold": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (17 trades, identical equity).",
+        "status": "exact",
+        "trades": 17
+      },
+      "dual_momentum": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (132 trades, identical equity).",
+        "status": "exact",
+        "trades": 132
+      },
+      "pairs_coint": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (727 trades, identical equity).",
+        "status": "exact",
+        "trades": 727
+      },
+      "risk_parity": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (311 trades, identical equity).",
+        "status": "exact",
+        "trades": 311
+      },
+      "rsi2_mr": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (887 trades, identical equity).",
+        "status": "exact",
+        "trades": 887
+      },
+      "sma_cross": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (1055 trades, identical equity).",
+        "status": "exact",
+        "trades": 1055
+      },
+      "stack": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (953 trades, identical equity).",
+        "status": "exact",
+        "trades": 953
+      },
+      "ts_momentum": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (421 trades, identical equity).",
+        "status": "exact",
+        "trades": 421
+      },
+      "xs_momentum": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (247 trades, identical equity).",
+        "status": "exact",
+        "trades": 247
+      },
+      "zscore_mr": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (2404 trades, identical equity).",
+        "status": "exact",
+        "trades": 2404
+      }
+    },
+    "nautilus": {
+      "bollinger_mr": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (961 trades, identical equity).",
+        "status": "exact",
+        "trades": 961
+      },
+      "buy_and_hold": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (17 trades, identical equity).",
+        "status": "exact",
+        "trades": 17
+      },
+      "dual_momentum": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (132 trades, identical equity).",
+        "status": "exact",
+        "trades": 132
+      },
+      "pairs_coint": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (727 trades, identical equity).",
+        "status": "exact",
+        "trades": 727
+      },
+      "risk_parity": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (311 trades, identical equity).",
+        "status": "exact",
+        "trades": 311
+      },
+      "rsi2_mr": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (887 trades, identical equity).",
+        "status": "exact",
+        "trades": 887
+      },
+      "sma_cross": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (1055 trades, identical equity).",
+        "status": "exact",
+        "trades": 1055
+      },
+      "stack": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (953 trades, identical equity).",
+        "status": "exact",
+        "trades": 953
+      },
+      "ts_momentum": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (421 trades, identical equity).",
+        "status": "exact",
+        "trades": 421
+      },
+      "xs_momentum": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (247 trades, identical equity).",
+        "status": "exact",
+        "trades": 247
+      },
+      "zscore_mr": {
+        "datasets": 3,
+        "max_equity_gap_cents": 0,
+        "note": "Same trades as the reference on 3 datasets (2404 trades, identical equity).",
+        "status": "exact",
+        "trades": 2404
+      }
+    }
+  }
+}

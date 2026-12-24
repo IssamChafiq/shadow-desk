@@ -7,7 +7,7 @@ default:
 
 # Install Python + web dependencies (from lockfiles) and the git hooks.
 setup:
-    uv sync --frozen
+    uv sync --frozen --extra nautilus
     pnpm -C web install --frozen-lockfile
     pnpm -C web exec playwright install chromium
     uv run pre-commit install
@@ -61,7 +61,7 @@ gen-client:
 
 # Cross-engine parity suite.
 test-parity:
-    @echo "Parity suite is not available yet."
+    uv run pytest -m parity -q
 
 # Apply database migrations.
 db-migrate:

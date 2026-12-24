@@ -108,9 +108,18 @@ warn_required_dynamic_aliases = true
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+# tests/parity is listed so that its conftest can add a command line option.
+testpaths = ["tests", "tests/parity"]
 pythonpath = ["tests"]  # shared helpers in tests/_support
-addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
+# The parity suite runs on its own (just test-parity): `-m parity` overrides this filter.
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--strict-config",
+    "--import-mode=importlib",
+    "-m",
+    "not parity",
+]
 filterwarnings = [
     "error",
     # NautilusTrader 1.231.0 still calls it when a backtest starts.
