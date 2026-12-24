@@ -2,7 +2,6 @@ import type { RouteObject } from 'react-router'
 
 import { AppShell } from '@/components/layout/AppShell'
 import { DataPage } from '@/pages/DataPage'
-import { JournalPage } from '@/pages/JournalPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { RouteErrorPage } from '@/pages/RouteErrorPage'
 import { SettingsPage } from '@/pages/SettingsPage'
@@ -16,9 +15,9 @@ export const routes: RouteObject[] = [
     ErrorBoundary: RouteErrorPage,
     children: [
       { index: true, Component: TodayPage },
-      { path: 'journal', Component: JournalPage },
       // Heavy pages load their own chunks (forms, echarts, lightweight-charts) on first visit.
       { path: 'paper-accounts', lazy: async () => ({ Component: (await import('@/pages/PaperAccountsPage')).PaperAccountsPage }) },
+      { path: 'journal', lazy: async () => ({ Component: (await import('@/pages/JournalPage')).JournalPage }) },
       { path: 'lab', lazy: async () => ({ Component: (await import('@/pages/LabPage')).LabPage }) },
       { path: 'runs/:runId', lazy: async () => ({ Component: (await import('@/pages/RunDetailPage')).RunDetailPage }) },
       { path: 'compare', lazy: async () => ({ Component: (await import('@/pages/ComparePage')).ComparePage }) },

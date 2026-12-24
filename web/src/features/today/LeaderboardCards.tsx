@@ -2,14 +2,8 @@ import type { PaperAccountOut, TodayAccount } from '@/api/generated/model'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { PaperEquityChart } from '@/features/paper/PaperEquityChart'
 import { AssumptionsStrip } from '@/features/runs/AssumptionsStrip'
-import { formatMoney, formatSession, formatSignedPercent } from '@/lib/format'
+import { formatSession, formatSignedMoney, formatSignedPercent } from '@/lib/format'
 import { cn } from '@/lib/utils'
-
-function signedMoney(value: number | null): string {
-  if (value == null) return '—'
-  const sign = value > 0 ? '+' : value < 0 ? '−' : ''
-  return `${sign}${formatMoney(Math.abs(value))}`
-}
 
 /** Consecutive up or down days up to the newest journaled session. */
 function streak(account: TodayAccount): string {
@@ -41,7 +35,7 @@ export function LeaderboardCards({ accounts, details }: LeaderboardCardsProps) {
               <CardContent className="space-y-3 text-sm">
                 <div>
                   <p className={cn('num text-2xl font-semibold', (account.daily_pnl ?? 0) < 0 && 'text-pnl-down')}>
-                    {signedMoney(account.daily_pnl)} <span className="text-base">{formatSignedPercent(account.daily_return)}</span>
+                    {formatSignedMoney(account.daily_pnl)} <span className="text-base">{formatSignedPercent(account.daily_return)}</span>
                   </p>
                   <p className="text-muted-foreground">
                     {account.latest_date ? `P&L on ${formatSession(account.latest_date)}` : 'No session yet'} · {streak(account)}

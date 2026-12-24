@@ -1,5 +1,6 @@
 import { BarChart, HeatmapChart, LineChart } from 'echarts/charts'
 import {
+  CalendarComponent,
   DataZoomComponent,
   GridComponent,
   LegendComponent,
@@ -24,6 +25,7 @@ installEcharts([
   VisualMapComponent,
   DataZoomComponent,
   MarkLineComponent,
+  CalendarComponent,
   CanvasRenderer,
 ])
 
@@ -34,10 +36,12 @@ interface EChartProps {
   className?: string
   /** Height in pixels, when it depends on the data (otherwise use ``className``). */
   height?: number
+  /** Called when a data item is clicked. */
+  onClick?: (params: { data?: unknown }) => void
 }
 
 /** A responsive echarts canvas. Build ``option`` with the pure builders in ``options.ts``. */
-export function EChart({ option, label, className, height }: EChartProps) {
+export function EChart({ option, label, className, height, onClick }: EChartProps) {
   const ref = useRef<HTMLDivElement>(null)
   const chart = useRef<EChartsType | null>(null)
 
@@ -58,6 +62,16 @@ export function EChart({ option, label, className, height }: EChartProps) {
   useEffect(() => {
     chart.current?.setOption(option, { notMerge: true })
   }, [option])
+
+  useEffect(() => {
+    const instance = chart.current
+    if (!instance || !onClick) return
+    instance.on('click', onClick)
+    return () => {
+      // The mount effect's cleanup runs first and may already have disposed the chart.
+      if (!instance.isDisposed()) instance.off('click', onClick)
+    }
+  }, [onClick])
 
   return <div ref={ref} role="img" aria-label={label} data-chart="echarts" className={cn('h-64 w-full', className)} style={height ? { height } : undefined} />
 }

@@ -14,6 +14,7 @@ Element.prototype.releasePointerCapture ??= () => {}
 // outlast a findBy* timeout, so every test file loads them once before its first test.
 beforeAll(async () => {
   await Promise.all([
+    import('@/pages/JournalPage'),
     import('@/pages/LabPage'),
     import('@/pages/RunDetailPage'),
     import('@/pages/ComparePage'),

@@ -7,7 +7,7 @@
 import type { EChartsCoreOption } from 'echarts/core'
 
 import type { ChartTheme } from '@/components/charts/chartTheme'
-import { formatMoney, formatPercent, formatRatio, formatSignedPercent } from '@/lib/format'
+import { formatMoney, formatPercent, formatRatio, formatSignedMoney, formatSignedPercent } from '@/lib/format'
 
 type Value = number | null | undefined
 type Formatter = (value: unknown) => string
@@ -340,5 +340,94 @@ export function paperEquityOption(
       xAxis: { type: 'category', data: sessions, boundaryGap: false, show: false },
       yAxis: { type: 'value', scale: true, show: false },
     }),
+  }
+}
+
+export interface DailyPnlPoint {
+  session: string
+  daily_pnl: number
+  daily_return: number
+  revision: number
+  backfilled: boolean
+}
+
+/** Layout of the calendar heatmap, in pixels: one block of seven week-day rows per year. */
+const CALENDAR = { top: 28, cell: 16, gap: 40, legend: 40 }
+const CALENDAR_ROW = 7 * CALENDAR.cell + CALENDAR.gap
+
+function calendarYears(points: DailyPnlPoint[]): string[] {
+  return [...new Set(points.map((p) => p.session.slice(0, 4)))].sort()
+}
+
+/** Height the calendar heatmap needs for these sessions. */
+export function calendarHeight(points: DailyPnlPoint[]): number {
+  return CALENDAR.top + calendarYears(points).length * CALENDAR_ROW + CALENDAR.legend
+}
+
+/**
+ * A paper account's profit and loss on every journaled session, one calendar per year.
+ *
+ * The colour scale is symmetric around zero, so a gain and a loss of the same size are equally
+ * strong and a flat day is neutral. Backfilled sessions (computed after the fact, not on their
+ * own evening) have a dashed outline; the selected session has a solid one.
+ */
+export function dailyPnlCalendarOption(theme: ChartTheme, points: DailyPnlPoint[], selected?: string | null): EChartsCoreOption {
+  const years = calendarYears(points)
+  const bySession = new Map(points.map((p) => [p.session, p]))
+  const extreme = Math.max(0.01, ...points.map((p) => Math.abs(p.daily_pnl)))
+  const cell = (p: DailyPnlPoint) => ({
+    value: [p.session, p.daily_pnl],
+    ...(p.session === selected
+      ? { itemStyle: { borderColor: theme.text, borderWidth: 2, borderType: 'solid' } }
+      : p.backfilled && { itemStyle: { borderColor: theme.muted, borderWidth: 1, borderType: 'dashed' } }),
+  })
+  return {
+    animation: false,
+    textStyle: { color: theme.text, fontFamily: 'inherit' },
+    tooltip: {
+      backgroundColor: theme.dark ? '#171717' : '#ffffff',
+      borderColor: theme.grid,
+      textStyle: { color: theme.text, fontSize: 12 },
+      formatter: (params: { data?: { value: [string, number] } }) => {
+        const point = bySession.get(params.data?.value[0] ?? '')
+        if (!point) return ''
+        return [
+          point.session,
+          `P&amp;L: ${formatSignedMoney(point.daily_pnl)}`,
+          `Daily return: ${formatSignedPercent(point.daily_return)}`,
+          `Revision ${point.revision} · ${point.backfilled ? 'Backfilled' : 'Live'}`,
+        ].join('<br/>')
+      },
+    },
+    visualMap: {
+      min: -extreme,
+      max: extreme,
+      calculable: false,
+      orient: 'horizontal',
+      left: 'center',
+      bottom: 4,
+      itemHeight: 120,
+      inRange: { color: [theme.down, theme.dark ? '#262626' : '#f5f5f5', theme.up] },
+      textStyle: { color: theme.muted },
+      formatter: (v: unknown) => formatSignedMoney(asNumber(v)),
+    },
+    calendar: years.map((year, i) => ({
+      range: year,
+      top: CALENDAR.top + i * CALENDAR_ROW,
+      left: 72,
+      right: 16,
+      cellSize: ['auto', CALENDAR.cell],
+      itemStyle: { color: 'transparent', borderColor: theme.grid, borderWidth: 1 },
+      splitLine: { lineStyle: { color: theme.muted } },
+      yearLabel: { color: theme.muted, margin: 40, fontSize: 14 },
+      monthLabel: { color: theme.muted, nameMap: MONTHS },
+      dayLabel: { color: theme.muted, firstDay: 1, fontSize: 10 },
+    })),
+    series: years.map((year, i) => ({
+      type: 'heatmap',
+      coordinateSystem: 'calendar',
+      calendarIndex: i,
+      data: points.filter((p) => p.session.startsWith(year)).map(cell),
+    })),
   }
 }

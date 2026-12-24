@@ -1,0 +1,155 @@
+import { QueryClient } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { EquityPointOut, PaperAccountOut } from '@/api/generated/model'
+import { AppProviders } from '@/AppProviders'
+import { routes } from '@/routes'
+
+// jsdom has no canvas.
+vi.mock('@/components/charts/EChart', () => ({ EChart: ({ label }: { label: string }) => <div role="img" aria-label={label} /> }))
+
+// Synthetic FAKE accounts.
+const account = (id: string, name: string, state: PaperAccountOut['state'] = 'active') =>
+  ({ id, name, state, inception_date: '2024-03-26' }) as PaperAccountOut
+
+const assumptions = {
+  engine: 'reference',
+  price_basis: 'raw_with_actions',
+  fill_timing: 'next_open',
+  fill_timing_label: 'Next open',
+  commission: 'none',
+  slippage: '5 bps',
+  trial_count: 3,
+  research_family: 'sma_cross:FAKE',
+}
+
+const point = (session: string, daily_pnl: number, backfilled = false): EquityPointOut => ({
+  session,
+  daily_pnl,
+  daily_return: daily_pnl / 100_000,
+  equity: 100_000,
+  cash: 0,
+  revision: 1,
+  backfilled,
+})
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+let accounts: PaperAccountOut[]
+let points: EquityPointOut[]
+
+const answer = async (input: RequestInfo | URL) => {
+  const url = String(input)
+  if (url.endsWith('/equity')) return json({ points, assumptions })
+  if (url.startsWith('/api/v1/paper-accounts')) return json(accounts)
+  if (url.startsWith('/api/v1/jobs')) return json([])
+  return json({ title: 'Not Found', status: 404 }, 404)
+}
+
+beforeEach(() => {
+  accounts = [account('pa-1', 'Fake trend'), account('pa-2', 'Fake other', 'archived')]
+  points = [point('2024-03-26', 50, true), point('2024-03-27', -125.5), point('2024-03-28', 10)]
+  vi.stubGlobal('fetch', vi.fn(answer))
+})
+
+afterEach(() => vi.unstubAllGlobals())
+
+function renderPage(path = '/journal') {
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  render(
+    <AppProviders client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <RouterProvider router={router} />
+    </AppProviders>,
+  )
+  return router
+}
+
+const chart = (name: string) => screen.findByRole('img', { name: `Daily P&L of ${name}` })
+const previous = () => screen.getByRole('button', { name: 'Previous session' })
+const next = () => screen.getByRole('button', { name: 'Next session' })
+
+describe('Journal page', () => {
+  it('shows the first account with its assumptions and names backfilled sessions', async () => {
+    renderPage()
+    expect(await chart('Fake trend')).toBeInTheDocument()
+    expect(screen.getByLabelText('Assumptions')).toHaveTextContent('#3 in sma_cross:FAKE')
+    expect(screen.getByText(/backfilled \(computed after the fact\), 1 of 3 sessions/)).toBeInTheDocument()
+    expect(screen.getByText('No session selected.')).toBeInTheDocument()
+  })
+
+  it('reads the account and date from the URL', async () => {
+    renderPage('/journal?account=pa-2&date=2024-03-27')
+    expect(await chart('Fake other')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Account' })).toHaveTextContent('Fake other (archived)')
+    expect(screen.getByText('2024-03-27 · P&L −125.50 · −0.13 % · revision 1 · live')).toBeInTheDocument()
+  })
+
+  it('writes the chosen account to the URL and drops the date', async () => {
+    const user = userEvent.setup()
+    const router = renderPage('/journal?account=pa-1&date=2024-03-27')
+    await chart('Fake trend')
+    await user.click(screen.getByRole('combobox', { name: 'Account' }))
+    await user.click(await screen.findByRole('option', { name: 'Fake other (archived)' }))
+    expect(await chart('Fake other')).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?account=pa-2')
+  })
+
+  it('ignores an unknown account and a date without a session', async () => {
+    renderPage('/journal?account=nope&date=not-a-date')
+    expect(await chart('Fake trend')).toBeInTheDocument()
+    expect(screen.getByText('No session selected.')).toBeInTheDocument()
+  })
+
+  it('steps through sessions with previous and next', async () => {
+    const user = userEvent.setup()
+    const router = renderPage()
+    await chart('Fake trend')
+    await user.click(previous())
+    expect(router.state.location.search).toBe('?account=pa-1&date=2024-03-28')
+    expect(next()).toBeDisabled()
+    await user.click(previous())
+    await user.click(previous())
+    expect(router.state.location.search).toBe('?account=pa-1&date=2024-03-26')
+    expect(previous()).toBeDisabled()
+    await user.click(next())
+    await waitFor(() => expect(router.state.location.search).toBe('?account=pa-1&date=2024-03-27'))
+  })
+
+  it('shows a loading state', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => (String(input).includes('paper-accounts') ? new Promise<Response>(() => {}) : answer(input))),
+    )
+    renderPage()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Journal' })).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="skeleton"]')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['Paper accounts could not be loaded', /paper-accounts(\?|$)/],
+    ['The journal could not be loaded', /\/equity$/],
+  ])('says "%s"', async (title, failing) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => (failing.test(String(input)) ? json({ title: 'Boom', status: 500 }, 500) : answer(input))),
+    )
+    renderPage()
+    expect(await screen.findByText(title)).toBeInTheDocument()
+  })
+
+  it('links to Paper accounts when there are none', async () => {
+    accounts = []
+    renderPage()
+    expect(await screen.findByText('No paper accounts yet')).toBeInTheDocument()
+  })
+
+  it('says when an account has no sessions', async () => {
+    points = []
+    renderPage()
+    expect(await screen.findByText('No recorded sessions')).toBeInTheDocument()
+  })
+})

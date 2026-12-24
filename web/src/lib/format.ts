@@ -70,6 +70,13 @@ export function formatMoney(value: number | null | undefined): string {
   return money.format(value)
 }
 
+/** Signed money for profit and loss: "+125.50" / "−2.00". */
+export function formatSignedMoney(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '—'
+  const text = money.format(Math.abs(value))
+  return value > 0 ? `+${text}` : value < 0 ? `−${text}` : text
+}
+
 export function formatNumber(value: number | null | undefined, digits = 2): string {
   if (value == null || !Number.isFinite(value)) return '—'
   return value.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: digits })
