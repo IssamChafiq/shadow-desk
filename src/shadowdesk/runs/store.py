@@ -6,9 +6,11 @@ targets, positions, actions and ledger. ``run.json`` is written last, so a
 directory without it is an incomplete run and is ignored.
 
 The ``runs`` table indexes them for listing and filtering, and allocates each
-run's trial number within its research family. Allocation and
-insertion happen in one ``BEGIN IMMEDIATE`` transaction, so runs saved at the
-same time by different worker processes get distinct, consecutive numbers.
+run's trial number within its research family. The run row and its
+trial are inserted in one ``BEGIN IMMEDIATE`` transaction, so runs saved at the
+same time by different worker processes get distinct, consecutive numbers. The
+number is the family's size in the trial registry, which also counts the
+configurations tried by studies.
 """
 
 from __future__ import annotations
@@ -22,15 +24,26 @@ from enum import StrEnum
 from pathlib import Path
 
 import polars as pl
-from sqlalchemy import ColumnElement, delete, func, insert, literal_column, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    Connection,
+    delete,
+    func,
+    insert,
+    literal_column,
+    or_,
+    select,
+    update,
+)
 
 from shadowdesk.core.ledger import JournalEntry
 from shadowdesk.data.store import atomic_write_text
 from shadowdesk.db.engine import Database
-from shadowdesk.db.models import RunIndex
+from shadowdesk.db.models import RunIndex, TrialRow
 from shadowdesk.engines.base import RunResult
 from shadowdesk.log import get_logger
 from shadowdesk.runs.models import RunRecord
+from shadowdesk.validation.trials import TrialRegistry, TrialSource
 
 log = get_logger(__name__)
 
@@ -204,9 +217,15 @@ class RunStore:
             raise RunNotFoundError(run_id)
         return self.root / run_id
 
-    def save(self, record: RunRecord, frames: dict[str, pl.DataFrame]) -> RunRecord:
-        """Allocate the trial number, write the files, and return the stored record."""
-        trial = self._reserve(record)
+    def save(
+        self, record: RunRecord, frames: dict[str, pl.DataFrame], *, post_vault: bool = False
+    ) -> RunRecord:
+        """Allocate the trial number, write the files, and return the stored record.
+
+        ``post_vault`` marks a run made after the vault was unlocked; it is kept in
+        the index and the trial registry, not in ``run.json``.
+        """
+        trial = self._reserve(record, post_vault)
         record = record.model_copy(
             update={"assumptions": record.assumptions.model_copy(update={"trial_count": trial})}
         )
@@ -219,6 +238,11 @@ class RunStore:
         except BaseException:
             with self.db.write() as conn:
                 conn.execute(delete(RunIndex).where(RunIndex.run_id == record.run_id))
+                conn.execute(
+                    delete(TrialRow).where(
+                        TrialRow.source == TrialSource.RUN, TrialRow.source_id == record.run_id
+                    )
+                )
             raise
         with self.db.write() as conn:
             conn.execute(
@@ -288,7 +312,12 @@ class RunStore:
             return int(conn.execute(query).scalar_one())
 
     def count_family(self, family: str) -> int:
-        return self.count(family=family)
+        """Configurations tried in ``family``: the multiple-testing count behind its results.
+
+        Comes from the trial registry, so it includes study trials and a run that
+        is still saving.
+        """
+        return TrialRegistry(self.db).stats([family])[family].count
 
     def sync_index(self) -> int:
         """Index run directories written before the database existed; idempotent."""
@@ -311,6 +340,14 @@ class RunStore:
                         status=IndexStatus.COMPLETED,
                     )
                 )
+                # A rebuilt index may find the run's trial still registered: count it once.
+                counted = conn.execute(
+                    select(TrialRow.id).where(
+                        TrialRow.source == TrialSource.RUN, TrialRow.source_id == record.run_id
+                    )
+                ).first()
+                if counted is None:
+                    self._add_trial(conn, record, post_vault=False)
             added += 1
         if added:
             log.info("run_index_synced", added=added)
@@ -337,16 +374,28 @@ class RunStore:
             ),
         }
 
-    def _reserve(self, record: RunRecord) -> int:
-        family = record.assumptions.research_family
+    @staticmethod
+    def _add_trial(conn: Connection, record: RunRecord, *, post_vault: bool) -> int:
+        return TrialRegistry.add(
+            conn,
+            family=record.assumptions.research_family,
+            source=TrialSource.RUN,
+            source_id=record.run_id,
+            config_hash=record.config_hash,
+            sharpe=record.metrics.sharpe,
+            post_vault=post_vault,
+            now=record.created_at,
+        )
+
+    def _reserve(self, record: RunRecord, post_vault: bool) -> int:
         with self.db.write() as conn:
-            taken = conn.execute(
-                select(func.count()).where(RunIndex.research_family == family)
-            ).scalar_one()
-            trial = int(taken) + 1
+            trial = self._add_trial(conn, record, post_vault=post_vault)
             conn.execute(
                 insert(RunIndex).values(
-                    **self._index_values(record), trial_number=trial, status=IndexStatus.SAVING
+                    **self._index_values(record),
+                    trial_number=trial,
+                    status=IndexStatus.SAVING,
+                    post_vault=post_vault,
                 )
             )
         return trial

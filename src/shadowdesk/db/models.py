@@ -5,6 +5,10 @@ inserts jobs, the worker claims and runs them, and every progress line is an
 event row the API streams to the UI. ``workers`` lists live workers. ``runs``
 indexes the stored backtests (their tables stay in Parquet files) and holds
 each run's trial number within its research family.
+``trials`` is the registry of every configuration tried (the count behind the
+Deflated Sharpe Ratio), ``studies`` indexes sweeps, walk-forwards and
+robustness analyses, and ``vault_unlocks`` logs each opening of the hold-out
+period.
 
 The schema is changed only through Alembic migrations in ``db/migrations``.
 """
@@ -28,6 +32,7 @@ from sqlalchemy import (
     Text,
     TypeDecorator,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -125,6 +130,8 @@ class RunIndex(Base):
     sharpe: Mapped[float | None] = mapped_column(Float, nullable=True)
     sleeves: Mapped[str | None] = mapped_column(String(400), nullable=True)
     """Sleeve strategy ids of a composite run, comma-delimited on both ends (",a,b,")."""
+    post_vault: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    """Made after the vault was unlocked, so the hold-out may have influenced it."""
 
     __table_args__ = (
         Index("ix_runs_family", "research_family", "trial_number"),
@@ -226,3 +233,52 @@ class AppSettingRow(Base):
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value_json: Mapped[Any] = mapped_column(JSON)
     updated_at: Mapped[dt.datetime] = mapped_column(UTCDateTime)
+
+
+class TrialRow(Base):
+    """One configuration tried, whatever tried it (a run, a sweep point, a candidate)."""
+
+    __tablename__ = "trials"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime)
+    research_family: Mapped[str] = mapped_column(String(200))
+    source: Mapped[str] = mapped_column(String(16))
+    source_id: Mapped[str] = mapped_column(String(40))
+    config_hash: Mapped[str] = mapped_column(String(64))
+    sharpe: Mapped[float | None] = mapped_column(Float, nullable=True)
+    """Annualised."""
+    post_vault: Mapped[bool] = mapped_column(Boolean)
+
+    __table_args__ = (Index("ix_trials_family", "research_family"),)
+
+
+class StudyRow(Base):
+    """A sweep, walk-forward or robustness analysis; its result is a JSON file."""
+
+    __tablename__ = "studies"
+
+    study_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime)
+    finished_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    research_family: Mapped[str] = mapped_column(String(200))
+    base_run_id: Mapped[str] = mapped_column(String(40))
+    job_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    label: Mapped[str] = mapped_column(String(200))
+    request_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    post_vault: Mapped[bool] = mapped_column(Boolean)
+
+    __table_args__ = (Index("ix_studies_kind", "kind", "created_at"),)
+
+
+class VaultUnlockRow(Base):
+    """One logged unlock of the vault, the locked hold-out period."""
+
+    __tablename__ = "vault_unlocks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    unlocked_at: Mapped[dt.datetime] = mapped_column(UTCDateTime)
+    period_start: Mapped[dt.date] = mapped_column(Date)
+    period_end: Mapped[dt.date] = mapped_column(Date)
+    reason: Mapped[str] = mapped_column(String(500))

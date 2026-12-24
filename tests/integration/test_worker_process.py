@@ -24,6 +24,7 @@ from _support.api import API, wait_for_job
 from _support.market import Clock, FakeProvider, make_bars, utc
 from _support.sse import read_sse
 from shadowdesk.api.main import create_app
+from shadowdesk.db.engine import Database
 from shadowdesk.jobs.queue import INTERRUPTED
 from shadowdesk.services import build_data_service
 from shadowdesk.settings import get_settings
@@ -119,6 +120,13 @@ def test_five_concurrent_runs_with_live_progress_and_cancel(
             for j in done
         )
         assert trials == [1, 2, 3, 4, 5]
+        registry = Database(get_settings().paths.db_path)
+        with registry.read() as conn:
+            rows = conn.exec_driver_sql("SELECT source, source_id FROM trials").all()
+        registry.dispose()
+        assert sorted(tuple(r) for r in rows) == sorted(
+            ("run", j["result"]["run_id"]) for j in done
+        )
         assert api.get(f"{API}/health").json()["worker_online"] is True
     finally:
         worker.kill()
