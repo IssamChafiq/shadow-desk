@@ -1,4 +1,4 @@
-import { FileQuestion, FlaskConical } from 'lucide-react'
+import { FileQuestion, FlaskConical, Grid3x3 } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 
 import { useGetRun } from '@/api/generated/endpoints/runs/runs'
@@ -9,6 +9,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { RobustnessTab } from '@/features/robustness/RobustnessTab'
 import { AssumptionsStrip } from '@/features/runs/AssumptionsStrip'
 import { MetricsStrip } from '@/features/runs/MetricsStrip'
 import { ConfigTab } from '@/features/runs/detail/ConfigTab'
@@ -65,11 +66,18 @@ function RunDetailView({ run }: { run: RunDetail }) {
         title={run.config.sleeves?.length ? `stack of ${run.config.sleeves.map((s) => s.strategy).join(' + ')}` : `${run.config.strategy} on ${target}`}
         description={`Run ${run.run_id} · ${formatDateTime(run.created_at)} · ${formatMoney(run.initial_capital)} → ${formatMoney(run.final_equity)}`}
         actions={
-          <Button variant="outline" size="sm" asChild>
-            <Link to={`/lab?from=${run.run_id}`}>
-              <FlaskConical className="size-4" aria-hidden /> Clone to Lab
-            </Link>
-          </Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" size="sm" asChild>
+              <Link to={`/sweeps?run=${run.run_id}`}>
+                <Grid3x3 className="size-4" aria-hidden /> Sweep this run
+              </Link>
+            </Button>
+            <Button variant="outline" size="sm" asChild>
+              <Link to={`/lab?from=${run.run_id}`}>
+                <FlaskConical className="size-4" aria-hidden /> Clone to Lab
+              </Link>
+            </Button>
+          </div>
         }
       />
       <AssumptionsStrip assumptions={run.assumptions} firstSession={run.first_session} lastSession={run.last_session} />
@@ -116,6 +124,7 @@ function RunDetailView({ run }: { run: RunDetail }) {
           <TabsTrigger value="positions">Positions</TabsTrigger>
           <TabsTrigger value="ledger">Ledger</TabsTrigger>
           {composite && <TabsTrigger value="stack">Stack</TabsTrigger>}
+          <TabsTrigger value="robustness">Robustness</TabsTrigger>
           <TabsTrigger value="config">Config</TabsTrigger>
         </TabsList>
         {composite && (
@@ -137,6 +146,9 @@ function RunDetailView({ run }: { run: RunDetail }) {
         </TabsContent>
         <TabsContent value="ledger" className="mt-4">
           <LedgerTab run={run} />
+        </TabsContent>
+        <TabsContent value="robustness" className="mt-4">
+          <RobustnessTab run={run} />
         </TabsContent>
         <TabsContent value="config" className="mt-4">
           <ConfigTab run={run} />

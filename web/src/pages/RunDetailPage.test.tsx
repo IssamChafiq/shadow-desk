@@ -211,6 +211,19 @@ describe('Run detail page', () => {
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe(`/lab?from=${ID}`))
   })
 
+  it('opens the robustness tab, fetching studies only then, and links to a sweep', async () => {
+    const user = userEvent.setup()
+    const base = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input, init) => (String(input).startsWith('/api/v1/validation/studies') ? json([]) : base(input, init)))
+    renderAt(`/runs/${ID}`)
+    expect(await screen.findByRole('link', { name: /Sweep this run/ })).toHaveAttribute('href', `/sweeps?run=${ID}`)
+    const asked = () => fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/v1/validation/studies'))
+    expect(asked()).toBe(false)
+    await user.click(screen.getByRole('tab', { name: 'Robustness' }))
+    expect(await screen.findByRole('button', { name: 'Compute robustness' })).toBeInTheDocument()
+    expect(asked()).toBe(true)
+  })
+
   it('has a designed not-found state', async () => {
     renderAt('/runs/r-20240101-000000-000000')
     expect(await screen.findByText('Run not found')).toBeInTheDocument()
