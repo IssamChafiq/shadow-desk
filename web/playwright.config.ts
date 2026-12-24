@@ -1,9 +1,15 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
 import { defineConfig, devices } from '@playwright/test'
 
-// Smoke tests of the research loop: Lab -> run -> Run detail -> Compare.
+// Smoke tests: Lab -> run -> Run detail -> Compare, and promote -> Run today -> Today.
 // `just e2e` builds the UI first; tests/e2e/serve.py seeds synthetic FAKE* data into a
 // throwaway directory and runs the real API and worker on it.
 const PORT = 8765
+
+// The server's test clock (tests/e2e/serve.py). Set here so the server and the specs share the path.
+process.env.SHADOWDESK_E2E_CLOCK_FILE ??= join(tmpdir(), 'shadowdesk-e2e-clock')
 
 export default defineConfig({
   testDir: './e2e',
