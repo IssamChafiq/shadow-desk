@@ -1,4 +1,4 @@
-import { Archive, Pencil, TriangleAlert, Wallet } from 'lucide-react'
+import { Archive, Pencil, Plus, TriangleAlert, Wallet } from 'lucide-react'
 import { useState } from 'react'
 
 import { useListPaperAccounts } from '@/api/generated/endpoints/paper/paper'
@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { AccountDetails } from '@/features/paper/AccountDetails'
 import { ArchiveDialog, RenameDialog } from '@/features/paper/AccountDialogs'
+import { NewAccountDialog } from '@/features/paper/NewAccountDialog'
 import { formatInteger, formatMoney, formatSession, formatSignedPercent } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -85,6 +86,7 @@ export function PaperAccountsPage() {
   const [showArchived, setShowArchived] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [action, setAction] = useState<Action | null>(null)
+  const [creating, setCreating] = useState(false)
   const query = useListPaperAccounts(showArchived ? { include_archived: true } : undefined)
   const accounts = query.data?.status === 200 ? query.data.data : undefined
   const failed = query.isError || (query.data !== undefined && query.data.status !== 200)
@@ -96,10 +98,15 @@ export function PaperAccountsPage() {
         title="Paper accounts"
         description="Forward simulations advanced one trading session per day."
         actions={
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="size-4 accent-primary" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
-            Show archived
-          </label>
+          <div className="flex items-center gap-4">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="size-4 accent-primary" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+              Show archived
+            </label>
+            <Button onClick={() => setCreating(true)}>
+              <Plus className="size-4" aria-hidden /> New account
+            </Button>
+          </div>
         }
       />
       {failed ? (
@@ -110,7 +117,7 @@ export function PaperAccountsPage() {
         <Skeleton className="h-40 w-full" />
       ) : accounts.length === 0 ? (
         <EmptyState icon={Wallet} title="No paper accounts">
-          Open a stored run and choose Promote to paper to create one.
+          Choose New account, or open a stored run and choose Promote to paper.
         </EmptyState>
       ) : (
         <div className="space-y-6">
@@ -118,6 +125,7 @@ export function PaperAccountsPage() {
           {selected && <AccountDetails account={selected} />}
         </div>
       )}
+      {creating && <NewAccountDialog onClose={() => setCreating(false)} />}
       {action?.kind === 'rename' && <RenameDialog account={action.account} onClose={() => setAction(null)} />}
       {action?.kind === 'archive' && <ArchiveDialog account={action.account} onClose={() => setAction(null)} />}
     </>

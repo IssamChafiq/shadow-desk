@@ -4,7 +4,6 @@ import { AppShell } from '@/components/layout/AppShell'
 import { DataPage } from '@/pages/DataPage'
 import { JournalPage } from '@/pages/JournalPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
-import { PaperAccountsPage } from '@/pages/PaperAccountsPage'
 import { RouteErrorPage } from '@/pages/RouteErrorPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { SweepsPage } from '@/pages/SweepsPage'
@@ -18,8 +17,8 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, Component: TodayPage },
       { path: 'journal', Component: JournalPage },
-      { path: 'paper-accounts', Component: PaperAccountsPage },
-      // Research pages load their own chunks (forms, echarts, lightweight-charts) on first visit.
+      // Heavy pages load their own chunks (forms, echarts, lightweight-charts) on first visit.
+      { path: 'paper-accounts', lazy: async () => ({ Component: (await import('@/pages/PaperAccountsPage')).PaperAccountsPage }) },
       { path: 'lab', lazy: async () => ({ Component: (await import('@/pages/LabPage')).LabPage }) },
       { path: 'runs/:runId', lazy: async () => ({ Component: (await import('@/pages/RunDetailPage')).RunDetailPage }) },
       { path: 'compare', lazy: async () => ({ Component: (await import('@/pages/ComparePage')).ComparePage }) },

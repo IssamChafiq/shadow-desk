@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 
 import type { PaperAccountOut, RunConfig, SleeveSpec } from '@/api/generated/model'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { PaperEquityChart } from '@/features/paper/PaperEquityChart'
 import { AssumptionsStrip } from '@/features/runs/AssumptionsStrip'
 import { formatMoney, formatSession } from '@/lib/format'
 
@@ -32,6 +33,7 @@ export function AccountDetails({ account }: { account: PaperAccountOut }) {
         <CardTitle>{account.name}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
+        <PaperEquityChart accountId={account.id} name={account.name} />
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
           {items.map(([term, value]) => (
             <div key={term} className="contents">

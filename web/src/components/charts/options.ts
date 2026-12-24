@@ -278,3 +278,55 @@ export function overlayStateOption(theme: ChartTheme, sessions: string[], labels
     series: labels.map((label, i) => line(label, values[i] ?? [], theme.series[i % theme.series.length]!, { step: label.endsWith('on') ? 'end' : undefined })),
   }
 }
+
+export interface PaperEquityPoint {
+  session: string
+  equity: number
+  backfilled: boolean
+}
+
+/**
+ * A paper account's equity, split by how each session was computed: backfilled (dashed, grey) is
+ * history replayed after the fact, live (solid) was recorded on its own evening.
+ *
+ * Each consecutive stretch is its own series that starts at the previous stretch's last point, so
+ * the line has no gap and the step into a session is drawn in that session's style.
+ */
+export function paperEquityOption(theme: ChartTheme, points: PaperEquityPoint[]): EChartsCoreOption {
+  const sessions = points.map((p) => p.session)
+  const stretches: { backfilled: boolean; data: (number | null)[] }[] = []
+  points.forEach((point, i) => {
+    let current = stretches.at(-1)
+    if (!current || current.backfilled !== point.backfilled) {
+      current = { backfilled: point.backfilled, data: points.map(() => null) }
+      if (i > 0) current.data[i - 1] = points[i - 1]!.equity
+      stretches.push(current)
+    }
+    current.data[i] = point.equity
+  })
+  const series = stretches.map(({ backfilled, data }) => {
+    const color = backfilled ? theme.muted : theme.series[0]!
+    return line(backfilled ? 'Backfilled' : 'Live', data, color, {
+      lineStyle: { width: 1.5, color, type: backfilled ? 'dashed' : 'solid' },
+      // A lone point has no line to draw, so it needs a symbol.
+      showSymbol: points.length === 1,
+      // Downsampling could drop the shared point and open a gap.
+      sampling: undefined,
+    })
+  })
+  return {
+    ...base(theme, sessions),
+    legend: { top: 0, textStyle: { color: theme.muted }, data: [...new Set(series.map((s) => s.name))] },
+    tooltip: {
+      ...(base(theme, sessions).tooltip as object),
+      // Read the point itself: a shared point appears in two series and would be listed twice.
+      formatter: (params: { dataIndex: number }[]) => {
+        const point = points[params[0]?.dataIndex ?? -1]
+        if (!point) return ''
+        return `${point.session}<br/>${point.backfilled ? 'Backfilled' : 'Live'}: ${formatMoney(point.equity)}`
+      },
+    },
+    yAxis: valueAxis(theme, (v) => formatMoney(asNumber(v)).replace(/\.00$/, '')),
+    series,
+  }
+}

@@ -17,6 +17,7 @@ beforeAll(async () => {
     import('@/pages/LabPage'),
     import('@/pages/RunDetailPage'),
     import('@/pages/ComparePage'),
+    import('@/pages/PaperAccountsPage'),
     import('@/pages/StrategiesPage'),
     import('@/pages/StrategyDetailPage'),
   ])

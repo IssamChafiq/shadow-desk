@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import type { SymbolChart } from '@/api/generated/model'
-import { monthlyCells } from '@/components/charts/options'
+import type { ChartTheme } from '@/components/charts/chartTheme'
+import { monthlyCells, paperEquityOption } from '@/components/charts/options'
 import { buildPriceData } from '@/components/charts/priceData'
 import { bestIndexes, formatMetric } from '@/features/runs/metricFormat'
 
@@ -81,5 +82,41 @@ describe('buildPriceData', () => {
       ['2024-01-04', 'arrowDown', 'red'],
     ])
     expect(data.lines[0]!.points).toEqual([{ time: '2024-01-02' }, { time: '2024-01-03', value: 10.2 }, { time: '2024-01-04', value: 10.6 }])
+  })
+})
+
+describe('paperEquityOption', () => {
+  const theme = { muted: 'grey', series: ['blue'] } as unknown as ChartTheme
+  const build = (flags: boolean[]) => {
+    const points = flags.map((backfilled, i) => ({ session: `2024-03-0${i + 1}`, equity: 100 + i, backfilled }))
+    return paperEquityOption(theme, points) as {
+      legend: { data: string[] }
+      series: { name: string; data: (number | null)[]; showSymbol: boolean; lineStyle: { type: string } }[]
+    }
+  }
+
+  it('splits backfilled from live and joins them at the shared point', () => {
+    const { series, legend } = build([true, true, false, false])
+    expect(series.map((s) => [s.name, s.lineStyle.type, s.data])).toEqual([
+      ['Backfilled', 'dashed', [100, 101, null, null]],
+      ['Live', 'solid', [null, 101, 102, 103]],
+    ])
+    expect(legend.data).toEqual(['Backfilled', 'Live'])
+  })
+
+  it('keeps separate stretches of one kind apart', () => {
+    const { series } = build([false, true, false])
+    expect(series.map((s) => s.data)).toEqual([
+      [100, null, null],
+      [100, 101, null],
+      [null, 101, 102],
+    ])
+  })
+
+  it('draws a live point after a backfill as a segment, and a lone point as a symbol', () => {
+    expect(build([true, false]).series[1]).toMatchObject({ name: 'Live', data: [100, 101] })
+    const lone = build([false])
+    expect(lone.series).toEqual([expect.objectContaining({ name: 'Live', data: [100], showSymbol: true })])
+    expect(lone.legend.data).toEqual(['Live'])
   })
 })

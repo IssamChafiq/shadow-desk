@@ -5,8 +5,11 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { PaperAccountOut } from '@/api/generated/model'
+import type { EquityPointOut, PaperAccountOut, RunSummary } from '@/api/generated/model'
 import { PaperAccountsPage } from '@/pages/PaperAccountsPage'
+
+// jsdom has no canvas.
+vi.mock('@/components/charts/EChart', () => ({ EChart: ({ label }: { label: string }) => <div role="img" aria-label={label} /> }))
 
 // Synthetic FAKE* accounts.
 function fakeAccount(over: Partial<PaperAccountOut> = {}): PaperAccountOut {
@@ -51,11 +54,33 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 let fetchMock: ReturnType<typeof vi.fn<FetchFn>>
 let accounts: PaperAccountOut[]
+let points: EquityPointOut[]
+let runs: RunSummary[]
 
 beforeEach(() => {
   accounts = [fakeAccount()]
+  points = [{ session: '2024-03-28', equity: 98500, cash: 0, backfilled: true, revision: 1 }]
+  runs = [
+    {
+      run_id: 'r-fake',
+      strategy: 'sma_cross',
+      universe: null,
+      symbols: 2,
+      first_session: '2023-01-03',
+      last_session: '2023-12-29',
+      price_basis: 'adjusted',
+    } as RunSummary,
+  ]
   fetchMock = vi.fn<FetchFn>(async (input, init) => {
     const [first] = accounts
+    const url = String(input)
+    if (url.endsWith('/equity')) return json({ points })
+    if (url.includes('/runs/r-fake')) return json({ run_id: 'r-fake', universe: null, symbols: ['FAKEA', 'FAKEB'], config: { strategy: 'sma_cross', price_basis: 'adjusted' } })
+    if (url.includes('/runs')) return json({ total: runs.length, items: runs })
+    if (init?.method === 'POST') {
+      accounts = [...accounts, fakeAccount({ id: 'pa-2', name: 'New one' })]
+      return json({ account: accounts.at(-1), job_id: null }, 201)
+    }
     if (init?.method === 'PATCH') {
       accounts = [{ ...first!, ...(JSON.parse(String(init.body)) as Partial<PaperAccountOut>) }]
       return json(accounts[0])
@@ -76,7 +101,7 @@ afterEach(() => {
 
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const router = createMemoryRouter([{ path: '/', element: <PaperAccountsPage /> }])
+  const router = createMemoryRouter([{ path: '/paper-accounts', element: <PaperAccountsPage /> }], { initialEntries: ['/paper-accounts'] })
   render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
@@ -108,6 +133,46 @@ describe('PaperAccountsPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Trend' }))
     expect(screen.getByLabelText('Assumptions')).toHaveTextContent('2024-03-01 → —')
     expect(screen.getByText('Created from a config, not from a stored run.')).toBeInTheDocument()
+  })
+
+  it('charts the equity of the selected account', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Trend' }))
+    expect(await screen.findByRole('img', { name: 'Equity of Trend' })).toBeInTheDocument()
+  })
+
+  it('says so before the first session instead of drawing an empty chart', async () => {
+    points = []
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Trend' }))
+    expect(await screen.findByText('No sessions yet. The equity curve starts with the first one.')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Equity of Trend' })).not.toBeInTheDocument()
+  })
+
+  it('creates an account from a stored run', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'New account' }))
+    await user.click(await screen.findByRole('button', { name: /r-fake/ }))
+    await user.click(await screen.findByRole('button', { name: 'Create account' }))
+    expect(await screen.findByRole('button', { name: 'New one' })).toBeInTheDocument()
+    expect(JSON.parse(String(callsWith('POST')[0]?.[1]?.body))).toMatchObject({ run_id: 'r-fake', price_basis: 'raw_with_actions' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('handles having no stored run, and runs that cannot be loaded', async () => {
+    runs = []
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'New account' }))
+    expect(await screen.findByText(/No stored runs yet/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+
+    fetchMock.mockImplementation(async () => json({ title: 'Server error', status: 500 }, 500))
+    await user.click(screen.getByRole('button', { name: 'New account' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Runs could not be loaded')
   })
 
   it('shows the empty state', async () => {
