@@ -234,6 +234,54 @@ class MarketPanel:
             self._subsets.pop(oldest, None)
         return panel
 
+    def starting_at(self, index: int) -> MarketPanel:
+        """The panel as if its history began on session ``index``.
+
+        Configurations with different warm-ups share one loaded panel, but some
+        rules read all the history they can see (a GARCH fit, for one), so each
+        must see exactly the history a run of its own would have loaded.
+
+        The arrays are bitwise those of :meth:`from_frames` on ``sessions[index:]``.
+        Adjustment factors restart at one and replay the kept events, because
+        dividing by the factor at the cut would round differently.
+        """
+        if index == 0:
+            return self
+        if not 0 < index < len(self.sessions):
+            raise IndexError(f"session index {index} outside the panel")
+        days = self.sessions[index:]
+        raw = {f: a[index:] for f, a in self.raw.items()}
+        price_factor = np.ones((len(days), len(self.symbols)))
+        volume_factor = np.ones((len(days), len(self.symbols)))
+        events: dict[int, tuple[PanelEvent, ...]] = {}
+        for i in sorted(i for i in self.events if i >= index):
+            at = i - index
+            # An ex-date before the first session is already in that session's raw price.
+            kept = tuple(e for e in self.events[i] if at > 0 or e.event.ex_date >= days[0])
+            if not kept:
+                continue
+            events[at] = kept
+            for item in kept:
+                j = self._symbol_index[item.symbol]
+                price_factor[at:, j] *= item.event.price_factor
+                volume_factor[at:, j] *= item.event.volume_factor
+        base: dict[Field, FloatArray] = {f: raw[f] / price_factor for f in PRICE_FIELDS}
+        base["volume"] = raw["volume"] / volume_factor
+        for array in (*raw.values(), *base.values(), price_factor, volume_factor):
+            _read_only(array)
+        return MarketPanel(
+            sessions=days,
+            symbols=self.symbols,
+            raw=raw,
+            base=base,
+            price_factor=price_factor,
+            volume_factor=volume_factor,
+            events=events,
+            notes=self.notes,
+            _session_index={d: i for i, d in enumerate(days)},
+            _symbol_index=self._symbol_index,
+        )
+
     def view(self, index: int) -> DataView:
         """The world as seen after the close of session ``index``."""
         if not 0 <= index < len(self.sessions):

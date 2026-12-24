@@ -9,7 +9,7 @@ import pickle
 import numpy as np
 import pytest
 
-from _support.market import make_actions
+from _support.market import make_actions, make_bars
 from _support.panels import TOY_DAYS, synthetic_market, toy_panel, truncate
 from shadowdesk.core.dataview import (
     FIELDS,
@@ -18,6 +18,7 @@ from shadowdesk.core.dataview import (
     MarketPanel,
 )
 from shadowdesk.data.adjust import back_adjust
+from shadowdesk.data.calendars import sessions_in_range
 
 
 def test_reads_beyond_as_of_raise() -> None:
@@ -176,3 +177,31 @@ def test_a_pickled_panel_carries_no_subsets_and_stays_read_only() -> None:
         assert not got.flags.writeable
     again = copy.view(300).select(["FAKE01", "FAKE00"]).matrix()
     np.testing.assert_array_equal(again, panel.view(300).matrix(symbols=["FAKE01", "FAKE00"]))
+
+
+@pytest.mark.parametrize("cut", [1, 3, 4, 5, 6])
+def test_starting_at_equals_a_panel_built_from_that_session(cut: int) -> None:
+    days = sessions_in_range("XNYS", dt.date(2024, 1, 2), dt.date(2024, 1, 31))
+    saturday = dt.date(2024, 1, 6)  # takes effect on the Monday, days[4]
+    bars = {s: make_bars(days[0], days[-1], base=b) for s, b in (("FAKEA", 47), ("FAKEB", 90))}
+    actions = {
+        "FAKEA": make_actions(
+            [(days[2], "dividend", 0.3), (saturday, "dividend", 0.7), (days[9], "split", 3.0)]
+        ),
+        "FAKEB": make_actions([(days[5], "split", 2.0), (days[5], "dividend", 0.9)]),
+    }
+    whole = MarketPanel.from_frames(bars, actions, days)
+    built = MarketPanel.from_frames(bars, actions, days[cut:])
+    trimmed = whole.starting_at(cut)
+    assert whole.starting_at(0) is whole
+    assert trimmed.sessions == built.sessions and trimmed.symbols == built.symbols
+    for name in FIELDS:
+        assert np.array_equal(trimmed.raw[name], built.raw[name], equal_nan=True)
+        assert np.array_equal(trimmed.base[name], built.base[name], equal_nan=True)
+        assert not trimmed.raw[name].flags.writeable and not trimmed.base[name].flags.writeable
+    assert np.array_equal(trimmed.price_factor, built.price_factor)
+    assert np.array_equal(trimmed.volume_factor, built.volume_factor)
+    assert trimmed.events == built.events
+    assert all(trimmed.session_index(d) == i for i, d in enumerate(built.sessions))
+    subset = trimmed.subset(["FAKEB"])
+    assert np.array_equal(subset.price_factor, built.subset(["FAKEB"]).price_factor)

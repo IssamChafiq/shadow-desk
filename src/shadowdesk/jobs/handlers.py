@@ -13,8 +13,6 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
-import multiprocessing
-import os
 import signal
 import threading
 import time
@@ -26,6 +24,7 @@ import structlog
 from shadowdesk.core.config import RunConfig
 from shadowdesk.jobs.context import JobContext
 from shadowdesk.jobs.models import EventLevel, JobCancelledError, JobState, Lane
+from shadowdesk.jobs.parent_watch import start_parent_watch
 from shadowdesk.log import configure_logging, get_logger
 from shadowdesk.paper.models import AccountState, PaperAccount, SessionStatus
 from shadowdesk.paper.scheduler import PAPER_SESSION, retry_policy
@@ -241,27 +240,11 @@ def execute_job(services: Services, job_id: str, kind: str, payload: dict[str, A
 _child_services: Services | None = None
 
 
-def _exit_with_parent() -> None:
-    """End this process as soon as the worker that spawned it is gone.
-
-    Without this, killing the worker would leave its children running jobs
-    that nobody heartbeats; the reaper would then fail a job that is still
-    writing results.
-    """
-    parent = multiprocessing.parent_process()
-    if parent is None:
-        return
-    while True:
-        time.sleep(1.0)
-        if not parent.is_alive():
-            os._exit(1)
-
-
 def child_initializer() -> None:
     """Runs once in each worker child process."""
     # Ctrl+C reaches the whole console group; only the worker decides when children stop.
     signal.signal(signal.SIGINT, signal.SIG_IGN)
-    threading.Thread(target=_exit_with_parent, name="parent-watch", daemon=True).start()
+    start_parent_watch()
 
 
 def run_in_child(job_id: str, kind: str, payload: dict[str, Any]) -> str:

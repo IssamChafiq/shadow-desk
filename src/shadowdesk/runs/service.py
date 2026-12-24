@@ -30,13 +30,7 @@ import yaml
 from pydantic import BaseModel
 
 from shadowdesk import __version__
-from shadowdesk.analytics.metrics import (
-    DividendCash,
-    Metrics,
-    MetricsInput,
-    SplitAdjustment,
-    compute_metrics,
-)
+from shadowdesk.analytics.metrics import Metrics
 from shadowdesk.core.config import OverlaySpec, RunConfig, SleeveSpec
 from shadowdesk.core.dataview import MarketPanel
 from shadowdesk.core.execution import ExecutionConfig
@@ -52,7 +46,7 @@ from shadowdesk.core.money import to_cents
 from shadowdesk.core.types import FillTiming
 from shadowdesk.data.calendars import calendar_for_symbol, previous_session, sessions_in_range
 from shadowdesk.data.quality import CheckStatus
-from shadowdesk.data.schema import ActionType, PriceBasis
+from shadowdesk.data.schema import PriceBasis
 from shadowdesk.data.service import DataService
 from shadowdesk.data.symbols import normalize_symbol
 from shadowdesk.engines.base import EngineRequest, RunResult, RunStoppedError
@@ -64,6 +58,7 @@ from shadowdesk.engines.registry import (
     unsupported_reason,
 )
 from shadowdesk.jobs.models import EventLevel, JobCancelledError, ProgressSink
+from shadowdesk.runs.metrics import run_metrics
 from shadowdesk.runs.models import (
     BenchmarkResult,
     CostTotals,
@@ -551,7 +546,7 @@ class RunService:
                 )
 
         say("Computing metrics", 0.9)
-        metrics = self._metrics(result, config, benchmark_curve)
+        metrics = run_metrics(result, config, benchmark_curve)
         snapshot_symbols = list(prepared.symbols)
         if benchmark is not None:
             snapshot_symbols.append(benchmark.symbol)
@@ -641,36 +636,7 @@ class RunService:
                 initial_capital_cents=to_cents(config.initial_capital),
             )
         )
-        return result, self._metrics(result, config, None)
-
-    def _metrics(
-        self, result: RunResult, config: RunConfig, benchmark_curve: list[float | None] | None
-    ) -> Metrics:
-        bench = None
-        if benchmark_curve is not None and any(v is not None for v in benchmark_curve):
-            bench = np.array([np.nan if v is None else v for v in benchmark_curve])
-        return compute_metrics(
-            MetricsInput(
-                dates=result.sessions,
-                equity=np.array([p.equity_cents / 100 for p in result.equity]),
-                initial_capital=config.initial_capital,
-                fills=result.fills,
-                gross_exposure=np.array([p.gross_exposure for p in result.equity]),
-                net_exposure=np.array([p.net_exposure for p in result.equity]),
-                risk_free_daily=config.execution.daily_cash_rate(),
-                benchmark_equity=bench,
-                splits=[
-                    SplitAdjustment(a.session, a.symbol, a.value, a.cash_cents / 100)
-                    for a in result.actions
-                    if a.kind == ActionType.SPLIT.value
-                ],
-                dividends=[
-                    DividendCash(a.session, a.symbol, a.cash_cents / 100)
-                    for a in result.actions
-                    if a.kind == ActionType.DIVIDEND.value
-                ],
-            )
-        )
+        return result, run_metrics(result, config, None)
 
     def snapshot_changed(self, record: RunRecord) -> bool:
         """True when the stored data a run read has changed since it ran.
