@@ -1407,6 +1407,73 @@
         "title": "FillTiming",
         "type": "string"
       },
+      "FillView": {
+        "description": "One executed order, as journaled.",
+        "properties": {
+          "commission": {
+            "description": "In account currency.",
+            "title": "Commission",
+            "type": "number"
+          },
+          "decided_on": {
+            "description": "Close at which the order was decided.",
+            "format": "date",
+            "title": "Decided On",
+            "type": "string"
+          },
+          "fill_price": {
+            "description": "Reference price plus slippage against us, per share.",
+            "title": "Fill Price",
+            "type": "number"
+          },
+          "quantity": {
+            "description": "Shares, always positive.",
+            "title": "Quantity",
+            "type": "number"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "reference_price": {
+            "description": "Market price filled against, per share.",
+            "title": "Reference Price",
+            "type": "number"
+          },
+          "session": {
+            "description": "Day it filled.",
+            "format": "date",
+            "title": "Session",
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/Side"
+          },
+          "slippage_cost": {
+            "description": "|fill - reference| times quantity, in account currency.",
+            "title": "Slippage Cost",
+            "type": "number"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "decided_on",
+          "symbol",
+          "side",
+          "quantity",
+          "reference_price",
+          "fill_price",
+          "commission",
+          "slippage_cost",
+          "reason"
+        ],
+        "title": "FillView",
+        "type": "object"
+      },
       "HealthResponse": {
         "description": "Liveness, versions and data freshness.",
         "properties": {
@@ -1783,8 +1850,7 @@
           },
           "fills": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/FillView"
             },
             "title": "Fills",
             "type": "array"
@@ -1800,8 +1866,7 @@
           "orders": {
             "description": "Queued for the next open, with reasons.",
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/OrderView"
             },
             "title": "Orders",
             "type": "array"
@@ -2490,6 +2555,61 @@
           "read_at"
         ],
         "title": "NotificationOut",
+        "type": "object"
+      },
+      "OrderView": {
+        "description": "An order queued for the next open; it is sized only when it fills.",
+        "properties": {
+          "current_weight": {
+            "description": "Fraction of equity held at the decision close.",
+            "title": "Current Weight",
+            "type": "number"
+          },
+          "decided_on": {
+            "description": "Close at which the order was decided.",
+            "format": "date",
+            "title": "Decided On",
+            "type": "string"
+          },
+          "est_quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Estimated shares at the decision close; null without a usable price.",
+            "title": "Est Quantity"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/Side"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "target_weight": {
+            "description": "Fraction of equity wanted (0.5 = 50 %).",
+            "title": "Target Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "decided_on",
+          "symbol",
+          "side",
+          "target_weight",
+          "current_weight",
+          "reason",
+          "est_quantity"
+        ],
+        "title": "OrderView",
         "type": "object"
       },
       "OverlayOut": {
@@ -4706,6 +4826,14 @@
         "title": "SettingsUpdate",
         "type": "object"
       },
+      "Side": {
+        "enum": [
+          "buy",
+          "sell"
+        ],
+        "title": "Side",
+        "type": "string"
+      },
       "SleeveSpec": {
         "additionalProperties": false,
         "description": "One strategy of a composite run, on its own universe or symbols.",
@@ -5114,6 +5242,153 @@
           "up_to_date"
         ],
         "title": "SymbolCoverageOut",
+        "type": "object"
+      },
+      "TodayAccount": {
+        "description": "Where one active account stands against its calendar's last completed session.",
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "blocking_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First session from inception through the target without a journal entry.",
+            "title": "Blocking Date"
+          },
+          "colour": {
+            "title": "Colour",
+            "type": "string"
+          },
+          "daily_pnl": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Equity change on latest_date, in account currency.",
+            "title": "Daily Pnl"
+          },
+          "daily_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Return on latest_date (0.01 = 1 %).",
+            "title": "Daily Return"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountSession"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest journaled day at or before the target."
+          },
+          "latest_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Date"
+          },
+          "missing": {
+            "description": "Symbols without bars on the blocking date.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "description": "not_started: the target is before inception.",
+            "enum": [
+              "done",
+              "waiting_for_data",
+              "failed",
+              "not_run",
+              "not_started"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionStatusOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Run status of the blocking date."
+          },
+          "target": {
+            "description": "Last completed session of the account's calendar.",
+            "format": "date",
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "name",
+          "colour",
+          "target",
+          "state",
+          "blocking_date",
+          "status",
+          "missing",
+          "latest",
+          "latest_date",
+          "daily_pnl",
+          "daily_return"
+        ],
+        "title": "TodayAccount",
+        "type": "object"
+      },
+      "TodayOut": {
+        "properties": {
+          "accounts": {
+            "description": "Active accounts only.",
+            "items": {
+              "$ref": "#/components/schemas/TodayAccount"
+            },
+            "title": "Accounts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "accounts"
+        ],
+        "title": "TodayOut",
         "type": "object"
       },
       "TradeMarker": {
@@ -8562,6 +8837,68 @@
           }
         },
         "summary": "Run Today",
+        "tags": [
+          "sessions"
+        ]
+      }
+    },
+    "/api/v1/sessions/today": {
+      "get": {
+        "description": "Where every active account stands on its calendar's last completed session.",
+        "operationId": "getToday",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Today",
         "tags": [
           "sessions"
         ]

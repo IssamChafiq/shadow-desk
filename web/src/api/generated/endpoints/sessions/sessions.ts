@@ -30,7 +30,8 @@ import type {
   RecomputeRequest,
   SessionDay,
   SessionDetail,
-  SessionRunRequest
+  SessionRunRequest,
+  TodayOut
 } from '../../model';
 
 
@@ -470,7 +471,162 @@ export const useRunToday = <TError = ProblemDetail,
       > => {
       return useMutation(getRunTodayMutationOptions(options), queryClient);
     }
-    export type getSessionResponse200 = {
+    export type getTodayResponse200 = {
+  data: TodayOut
+  status: 200
+}
+
+export type getTodayResponse404 = {
+  data: ProblemDetail
+  status: 404
+}
+
+export type getTodayResponse409 = {
+  data: ProblemDetail
+  status: 409
+}
+
+export type getTodayResponse422 = {
+  data: ProblemDetail
+  status: 422
+}
+
+export type getTodayResponse500 = {
+  data: ProblemDetail
+  status: 500
+}
+
+export type getTodayResponseSuccess = (getTodayResponse200) & {
+  headers: Headers;
+};
+export type getTodayResponseError = (getTodayResponse404 | getTodayResponse409 | getTodayResponse422 | getTodayResponse500) & {
+  headers: Headers;
+};
+
+export type getTodayResponse = (getTodayResponseSuccess | getTodayResponseError)
+
+export const getGetTodayUrl = () => {
+
+
+
+
+  return `/api/v1/sessions/today`
+}
+
+/**
+ * Where every active account stands on its calendar's last completed session.
+ * @summary Get Today
+ */
+export const getToday = async ( options?: RequestInit): Promise<getTodayResponse> => {
+
+  const res = await fetch(getGetTodayUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getTodayResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getTodayResponse
+}
+
+
+
+
+
+export const getGetTodayQueryKey = () => {
+    const queryKey = [
+    `/api/v1/sessions/today`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getToday>>, ProblemDetail>;
+    }
+
+
+export const getGetTodayQueryOptions = <TData = Awaited<ReturnType<typeof getToday>>, TError = ProblemDetail>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getToday>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTodayQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getToday>>> = ({ signal }) => getToday({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getToday>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getToday>>, TError> }
+}
+
+export type GetTodayQueryResult = NonNullable<Awaited<ReturnType<typeof getToday>>>
+export type GetTodayQueryError = ProblemDetail
+
+
+/**
+ * Where every active account stands on its calendar's last completed session.
+ * @summary Get Today
+ */
+export function useGetToday<TData = Awaited<ReturnType<typeof getToday>>, TError = ProblemDetail>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getToday>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getToday>>,
+          TError,
+          Awaited<ReturnType<typeof getToday>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getToday>>, TError> }
+/**
+ * Where every active account stands on its calendar's last completed session.
+ * @summary Get Today
+ */
+export function useGetToday<TData = Awaited<ReturnType<typeof getToday>>, TError = ProblemDetail>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getToday>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getToday>>,
+          TError,
+          Awaited<ReturnType<typeof getToday>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getToday>>, TError> }
+/**
+ * Where every active account stands on its calendar's last completed session.
+ * @summary Get Today
+ */
+export function useGetToday<TData = Awaited<ReturnType<typeof getToday>>, TError = ProblemDetail>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getToday>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getToday>>, TError> }
+/**
+ * Where every active account stands on its calendar's last completed session.
+ * @summary Get Today
+ */
+export function useGetToday<TData = Awaited<ReturnType<typeof getToday>>, TError = ProblemDetail>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getToday>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getToday>>, TError> } {
+
+  const queryOptions = getGetTodayQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getToday>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type getSessionResponse200 = {
   data: SessionDetail
   status: 200
 }

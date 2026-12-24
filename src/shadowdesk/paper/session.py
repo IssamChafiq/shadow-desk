@@ -57,7 +57,19 @@ log = logging.getLogger(__name__)
 STALE_AFTER_RECOMPUTE = "stale_after_recompute"
 """Session reason for a day computed from a state that a recompute has since replaced."""
 
+WAITING_PREFIX = "waiting for bars: "
+"""Start of the session reason that names the symbols still without a bar."""
+
 Clock = Callable[[], dt.datetime]
+
+
+def missing_symbols(reason: str | None) -> list[str]:
+    """The symbols a waiting (or given-up) session reason names; empty for any other reason.
+
+    The reason may carry a lead-in, as in "gave up after 4 attempts; waiting for bars: X".
+    """
+    _, _, names = (reason or "").partition(WAITING_PREFIX)
+    return [name for name in names.split(", ") if name]
 
 
 class PaperSessionError(RuntimeError):
@@ -218,7 +230,7 @@ class PaperSessionService:
                 s for j, s in enumerate(panel.symbols) if not math.isfinite(float(closes[j]))
             ]
         if missing or panel is None:
-            reason = "waiting for bars: " + ", ".join(missing)
+            reason = WAITING_PREFIX + ", ".join(missing)
             self.store.upsert_session(
                 account.id,
                 session_date,

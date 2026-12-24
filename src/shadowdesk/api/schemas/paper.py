@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from shadowdesk.api.schemas.runs import RunRequest
+from shadowdesk.core.types import Side
 from shadowdesk.paper.models import AccountState, EntryKind, SessionStatus
 from shadowdesk.paper.summary import EventKind, Period
 from shadowdesk.runs.models import RunAssumptions
@@ -112,6 +113,37 @@ class RecomputeRequest(BaseModel):
     date: dt.date
 
 
+class FillView(BaseModel):
+    """One executed order, as journaled."""
+
+    session: dt.date = Field(description="Day it filled.")
+    decided_on: dt.date = Field(description="Close at which the order was decided.")
+    symbol: str
+    side: Side
+    quantity: float = Field(description="Shares, always positive.")
+    reference_price: float = Field(description="Market price filled against, per share.")
+    fill_price: float = Field(description="Reference price plus slippage against us, per share.")
+    commission: float = Field(description="In account currency.")
+    slippage_cost: float = Field(
+        description="|fill - reference| times quantity, in account currency."
+    )
+    reason: str
+
+
+class OrderView(BaseModel):
+    """An order queued for the next open; it is sized only when it fills."""
+
+    decided_on: dt.date = Field(description="Close at which the order was decided.")
+    symbol: str
+    side: Side
+    target_weight: float = Field(description="Fraction of equity wanted (0.5 = 50 %).")
+    current_weight: float = Field(description="Fraction of equity held at the decision close.")
+    reason: str
+    est_quantity: float | None = Field(
+        description="Estimated shares at the decision close; null without a usable price."
+    )
+
+
 class JournalEntryView(BaseModel):
     """One stored revision of an account-day: what happened and why."""
 
@@ -119,8 +151,8 @@ class JournalEntryView(BaseModel):
     kind: EntryKind
     backfilled: bool
     created_at: dt.datetime
-    fills: list[dict[str, Any]]
-    orders: list[dict[str, Any]] = Field(description="Queued for the next open, with reasons.")
+    fills: list[FillView]
+    orders: list[OrderView] = Field(description="Queued for the next open, with reasons.")
     positions: list[dict[str, Any]]
     equity: dict[str, Any]
     metrics: dict[str, Any]
@@ -203,6 +235,36 @@ class AccountSessionDetail(AccountSession):
 class SessionDetail(BaseModel):
     date: dt.date
     accounts: list[AccountSessionDetail]
+
+
+TodayState = Literal["done", "waiting_for_data", "failed", "not_run", "not_started"]
+
+
+class TodayAccount(BaseModel):
+    """Where one active account stands against its calendar's last completed session."""
+
+    account_id: str
+    name: str
+    colour: str
+    target: dt.date = Field(description="Last completed session of the account's calendar.")
+    state: TodayState = Field(description="not_started: the target is before inception.")
+    blocking_date: dt.date | None = Field(
+        description="First session from inception through the target without a journal entry."
+    )
+    status: SessionStatusOut | None = Field(description="Run status of the blocking date.")
+    missing: list[str] = Field(description="Symbols without bars on the blocking date.")
+    latest: AccountSession | None = Field(
+        description="The newest journaled day at or before the target."
+    )
+    latest_date: dt.date | None
+    daily_pnl: float | None = Field(
+        description="Equity change on latest_date, in account currency."
+    )
+    daily_return: float | None = Field(description="Return on latest_date (0.01 = 1 %).")
+
+
+class TodayOut(BaseModel):
+    accounts: list[TodayAccount] = Field(description="Active accounts only.")
 
 
 class LeaderboardRowOut(BaseModel):

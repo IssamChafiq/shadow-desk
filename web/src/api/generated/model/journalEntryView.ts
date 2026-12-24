@@ -5,12 +5,12 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EntryKind } from './entryKind';
+import type { FillView } from './fillView';
 import type { JournalEntryViewBars } from './journalEntryViewBars';
 import type { JournalEntryViewEquity } from './journalEntryViewEquity';
-import type { JournalEntryViewFillsItem } from './journalEntryViewFillsItem';
 import type { JournalEntryViewMetrics } from './journalEntryViewMetrics';
-import type { JournalEntryViewOrdersItem } from './journalEntryViewOrdersItem';
 import type { JournalEntryViewPositionsItem } from './journalEntryViewPositionsItem';
+import type { OrderView } from './orderView';
 
 /**
  * One stored revision of an account-day: what happened and why.
@@ -24,11 +24,11 @@ export interface JournalEntryView {
   created_at: string;
   data_revision_note: string | null;
   equity: JournalEntryViewEquity;
-  fills: JournalEntryViewFillsItem[];
+  fills: FillView[];
   kind: EntryKind;
   metrics: JournalEntryViewMetrics;
   /** Queued for the next open, with reasons. */
-  orders: JournalEntryViewOrdersItem[];
+  orders: OrderView[];
   positions: JournalEntryViewPositionsItem[];
   revision: number;
   snapshot_hash: string;

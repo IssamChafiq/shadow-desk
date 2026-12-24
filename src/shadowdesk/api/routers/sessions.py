@@ -24,11 +24,21 @@ from shadowdesk.api.schemas.paper import (
     SessionRunRequest,
     SessionStatusOut,
     StreakOut,
+    TodayAccount,
+    TodayOut,
+    TodayState,
 )
+from shadowdesk.data.calendars import last_completed_session, sessions_in_range
 from shadowdesk.jobs.handlers import LANES
-from shadowdesk.paper.models import AccountState, JournalEntry, PaperAccount
+from shadowdesk.paper.models import (
+    AccountState,
+    JournalEntry,
+    PaperAccount,
+    SessionRecord,
+    SessionStatus,
+)
 from shadowdesk.paper.scheduler import PAPER_SESSION
-from shadowdesk.paper.session import STALE_AFTER_RECOMPUTE
+from shadowdesk.paper.session import STALE_AFTER_RECOMPUTE, missing_symbols
 from shadowdesk.paper.store import canonical_hash
 from shadowdesk.paper.summary import BAR_FIELDS, data_revision_diff, notable_events, streaks
 from shadowdesk.services import Services
@@ -104,21 +114,22 @@ def _diff(old: JournalEntry, new: JournalEntry) -> RevisionDiff:
     )
 
 
+def _status_out(record: SessionRecord | None) -> SessionStatusOut | None:
+    if record is None:
+        return None
+    return SessionStatusOut(
+        status=record.status,
+        reason=record.reason,
+        attempts=record.attempts,
+        next_retry_at=record.next_retry_at,
+        stale=record.reason == STALE_AFTER_RECOMPUTE,
+    )
+
+
 def _account_session(services: Services, account: PaperAccount, day: dt.date) -> AccountSession:
     history = services.paper.entries_between(account.id, account.inception_date, day)
     current = history[-1] if history and history[-1].session_date == day else None
     record = services.paper.get_session(account.id, day)
-    state = (
-        None
-        if record is None
-        else SessionStatusOut(
-            status=record.status,
-            reason=record.reason,
-            attempts=record.attempts,
-            next_retry_at=record.next_retry_at,
-            stale=record.reason == STALE_AFTER_RECOMPUTE,
-        )
-    )
     shown = streaks(history)
     events = notable_events(history, account.initial_capital_cents) if current is not None else []
     revisions = (
@@ -131,7 +142,7 @@ def _account_session(services: Services, account: PaperAccount, day: dt.date) ->
         name=account.name,
         colour=account.colour,
         assumptions=assumptions_of(services, account),
-        status=state,
+        status=_status_out(record),
         entry=entry_view(current) if current is not None else None,
         revisions=revisions,
         streaks=StreakOut(
@@ -180,6 +191,56 @@ def list_sessions(services: ServicesDep, date: dt.date | None = None) -> Session
         return SessionDay(date=None, accounts=[])
     return SessionDay(
         date=day, accounts=[_account_session(services, a, day) for a in _accounts_on(services, day)]
+    )
+
+
+def _today_account(services: Services, account: PaperAccount, now: dt.datetime) -> TodayAccount:
+    """Compare the account's journal with the sessions its calendar has completed by ``now``."""
+    target = last_completed_session(account.calendar, now)
+    history = services.paper.entries_between(account.id, account.inception_date, target)
+    journaled = {entry.session_date for entry in history}
+    started = target >= account.inception_date
+    days = sessions_in_range(account.calendar, account.inception_date, target) if started else []
+    blocking = next((day for day in days if day not in journaled), None)
+    record = None if blocking is None else services.paper.get_session(account.id, blocking)
+
+    state: TodayState = "not_run"
+    missing: list[str] = []
+    if not started:
+        state = "not_started"
+    elif blocking is None:
+        state = "done"
+    elif record is not None:
+        if record.status is SessionStatus.WAITING_FOR_DATA:
+            state, missing = "waiting_for_data", missing_symbols(record.reason)
+        elif record.status is SessionStatus.FAILED:
+            state, missing = "failed", missing_symbols(record.reason)
+
+    latest_date = history[-1].session_date if history else None
+    latest = None if latest_date is None else _account_session(services, account, latest_date)
+    entry = None if latest is None else latest.entry
+    return TodayAccount(
+        account_id=account.id,
+        name=account.name,
+        colour=account.colour,
+        target=target,
+        state=state,
+        blocking_date=blocking,
+        status=_status_out(record),
+        missing=missing,
+        latest=latest,
+        latest_date=latest_date,
+        daily_pnl=None if entry is None else dollars(entry.metrics["equity_change_cents"]),
+        daily_return=None if entry is None else entry.metrics["daily_return"],
+    )
+
+
+@router.get("/today", operation_id="getToday")
+def get_today(services: ServicesDep) -> TodayOut:
+    """Where every active account stands on its calendar's last completed session."""
+    now = services.paper_sessions.clock()
+    return TodayOut(
+        accounts=[_today_account(services, a, now) for a in services.paper.list_accounts()]
     )
 
 
