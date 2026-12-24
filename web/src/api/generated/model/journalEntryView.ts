@@ -7,29 +7,29 @@
 import type { EntryKind } from './entryKind';
 import type { FillView } from './fillView';
 import type { JournalEntryViewBars } from './journalEntryViewBars';
-import type { JournalEntryViewEquity } from './journalEntryViewEquity';
-import type { JournalEntryViewMetrics } from './journalEntryViewMetrics';
-import type { JournalEntryViewPositionsItem } from './journalEntryViewPositionsItem';
+import type { JournalPositionView } from './journalPositionView';
 import type { OrderView } from './orderView';
+import type { SessionEquityView } from './sessionEquityView';
+import type { SessionMetricsView } from './sessionMetricsView';
 
 /**
  * One stored revision of an account-day: what happened and why.
  */
 export interface JournalEntryView {
   backfilled: boolean;
-  /** The bar values the session was computed from. */
+  /** By symbol: the bar values the session was computed from. */
   bars: JournalEntryViewBars;
   code_version: string;
   content_hash: string;
   created_at: string;
   data_revision_note: string | null;
-  equity: JournalEntryViewEquity;
+  equity: SessionEquityView;
   fills: FillView[];
   kind: EntryKind;
-  metrics: JournalEntryViewMetrics;
+  metrics: SessionMetricsView;
   /** Queued for the next open, with reasons. */
   orders: OrderView[];
-  positions: JournalEntryViewPositionsItem[];
+  positions: JournalPositionView[];
   revision: number;
   snapshot_hash: string;
 }

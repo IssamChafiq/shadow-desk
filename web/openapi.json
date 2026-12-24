@@ -345,6 +345,69 @@
         "title": "BarOut",
         "type": "object"
       },
+      "BarValues": {
+        "description": "As-traded bar the session was computed from; null marks a missing value.",
+        "properties": {
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "open": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Shares traded.",
+            "title": "Volume"
+          }
+        },
+        "title": "BarValues",
+        "type": "object"
+      },
       "BarsResponse": {
         "properties": {
           "actions": {
@@ -694,6 +757,55 @@
         "title": "CompareRun",
         "type": "object"
       },
+      "CorporateActionView": {
+        "description": "A corporate action applied to a held position.",
+        "properties": {
+          "cash": {
+            "description": "Cash it moved, in account currency.",
+            "title": "Cash",
+            "type": "number"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "session": {
+            "format": "date",
+            "title": "Session",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dividend per share or split ratio, by kind.",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "session",
+          "symbol",
+          "kind",
+          "value",
+          "detail",
+          "cash"
+        ],
+        "title": "CorporateActionView",
+        "type": "object"
+      },
       "CostDefaults": {
         "description": "Default trading frictions applied to every run unless overridden.\n\nCosts are what separate a backtest from a fantasy: a strategy that trades\noften can look brilliant before costs and lose money after them.",
         "properties": {
@@ -941,6 +1053,16 @@
             "title": "Cash",
             "type": "number"
           },
+          "daily_pnl": {
+            "description": "Equity change since the previous close (the initial capital on the first session), in account currency.",
+            "title": "Daily Pnl",
+            "type": "number"
+          },
+          "daily_return": {
+            "description": "Return on the previous close (0.01 = 1 %).",
+            "title": "Daily Return",
+            "type": "number"
+          },
           "equity": {
             "title": "Equity",
             "type": "number"
@@ -960,7 +1082,9 @@
           "equity",
           "cash",
           "backfilled",
-          "revision"
+          "revision",
+          "daily_pnl",
+          "daily_return"
         ],
         "title": "EquityPointOut",
         "type": "object"
@@ -1814,8 +1938,10 @@
             "type": "boolean"
           },
           "bars": {
-            "additionalProperties": true,
-            "description": "The bar values the session was computed from.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BarValues"
+            },
+            "description": "By symbol: the bar values the session was computed from.",
             "title": "Bars",
             "type": "object"
           },
@@ -1844,9 +1970,7 @@
             "title": "Data Revision Note"
           },
           "equity": {
-            "additionalProperties": true,
-            "title": "Equity",
-            "type": "object"
+            "$ref": "#/components/schemas/SessionEquityView"
           },
           "fills": {
             "items": {
@@ -1859,9 +1983,7 @@
             "$ref": "#/components/schemas/EntryKind"
           },
           "metrics": {
-            "additionalProperties": true,
-            "title": "Metrics",
-            "type": "object"
+            "$ref": "#/components/schemas/SessionMetricsView"
           },
           "orders": {
             "description": "Queued for the next open, with reasons.",
@@ -1873,8 +1995,7 @@
           },
           "positions": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/JournalPositionView"
             },
             "title": "Positions",
             "type": "array"
@@ -1905,6 +2026,44 @@
           "snapshot_hash"
         ],
         "title": "JournalEntryView",
+        "type": "object"
+      },
+      "JournalPositionView": {
+        "description": "A holding marked at the session's close.",
+        "properties": {
+          "price": {
+            "description": "Mark price per share.",
+            "title": "Price",
+            "type": "number"
+          },
+          "quantity": {
+            "description": "Shares, negative when short.",
+            "title": "Quantity",
+            "type": "number"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "value": {
+            "description": "Market value, in account currency.",
+            "title": "Value",
+            "type": "number"
+          },
+          "weight": {
+            "description": "Value over equity (0.5 = 50 %).",
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "symbol",
+          "quantity",
+          "price",
+          "value",
+          "weight"
+        ],
+        "title": "JournalPositionView",
         "type": "object"
       },
       "Lane": {
@@ -4667,6 +4826,135 @@
         "title": "SessionDetail",
         "type": "object"
       },
+      "SessionEquityView": {
+        "description": "The account at the session's close.",
+        "properties": {
+          "cash": {
+            "description": "In account currency.",
+            "title": "Cash",
+            "type": "number"
+          },
+          "equity": {
+            "description": "In account currency.",
+            "title": "Equity",
+            "type": "number"
+          },
+          "gross_exposure": {
+            "description": "Long plus short value over equity (1 = 100 %).",
+            "title": "Gross Exposure",
+            "type": "number"
+          },
+          "net_exposure": {
+            "description": "Long minus short value over equity (1 = 100 %).",
+            "title": "Net Exposure",
+            "type": "number"
+          },
+          "session": {
+            "format": "date",
+            "title": "Session",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "equity",
+          "cash",
+          "gross_exposure",
+          "net_exposure"
+        ],
+        "title": "SessionEquityView",
+        "type": "object"
+      },
+      "SessionMetricsView": {
+        "description": "The day's deltas. Older journals may lack all but the first two.",
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/CorporateActionView"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "commission": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In account currency.",
+            "title": "Commission"
+          },
+          "daily_return": {
+            "description": "Return on the previous close (0.01 = 1 %).",
+            "title": "Daily Return",
+            "type": "number"
+          },
+          "equity_change": {
+            "description": "Equity change since the previous close, in account currency.",
+            "title": "Equity Change",
+            "type": "number"
+          },
+          "skipped_orders": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedOrderView"
+            },
+            "title": "Skipped Orders",
+            "type": "array"
+          },
+          "slippage_cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In account currency.",
+            "title": "Slippage Cost"
+          },
+          "total_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since inception (0.01 = 1 %).",
+            "title": "Total Return"
+          },
+          "trades": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Orders filled.",
+            "title": "Trades"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "equity_change",
+          "daily_return"
+        ],
+        "title": "SessionMetricsView",
+        "type": "object"
+      },
       "SessionRunRequest": {
         "additionalProperties": false,
         "properties": {
@@ -4833,6 +5121,67 @@
         ],
         "title": "Side",
         "type": "string"
+      },
+      "SkippedOrderView": {
+        "description": "An order due this session that did not trade.",
+        "properties": {
+          "current_weight": {
+            "description": "Fraction of equity held at the decision close.",
+            "title": "Current Weight",
+            "type": "number"
+          },
+          "decided_on": {
+            "description": "Close at which the order was decided.",
+            "format": "date",
+            "title": "Decided On",
+            "type": "string"
+          },
+          "est_quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Estimated shares at the decision close; null without a usable price.",
+            "title": "Est Quantity"
+          },
+          "note": {
+            "description": "Why it did not trade.",
+            "title": "Note",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/Side"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "target_weight": {
+            "description": "Fraction of equity wanted (0.5 = 50 %).",
+            "title": "Target Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "decided_on",
+          "symbol",
+          "side",
+          "target_weight",
+          "current_weight",
+          "reason",
+          "est_quantity",
+          "note"
+        ],
+        "title": "SkippedOrderView",
+        "type": "object"
       },
       "SleeveSpec": {
         "additionalProperties": false,

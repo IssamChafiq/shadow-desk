@@ -230,8 +230,8 @@ def _today_account(services: Services, account: PaperAccount, now: dt.datetime) 
         missing=missing,
         latest=latest,
         latest_date=latest_date,
-        daily_pnl=None if entry is None else dollars(entry.metrics["equity_change_cents"]),
-        daily_return=None if entry is None else entry.metrics["daily_return"],
+        daily_pnl=None if entry is None else entry.metrics.equity_change,
+        daily_return=None if entry is None else entry.metrics.daily_return,
     )
 
 

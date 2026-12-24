@@ -9,6 +9,10 @@ export interface EquityPointOut {
   /** Computed later than its own evening (catch-up). */
   backfilled: boolean;
   cash: number;
+  /** Equity change since the previous close (the initial capital on the first session), in account currency. */
+  daily_pnl: number;
+  /** Return on the previous close (0.01 = 1 %). */
+  daily_return: number;
   equity: number;
   revision: number;
   session: string;

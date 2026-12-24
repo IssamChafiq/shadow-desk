@@ -3,9 +3,19 @@
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
-from shadowdesk.api.schemas.paper import JournalEntryView, PaperAccountOut
+from shadowdesk.api.schemas.paper import (
+    CorporateActionView,
+    EquityPointOut,
+    JournalEntryView,
+    JournalPositionView,
+    PaperAccountOut,
+    SessionEquityView,
+    SessionMetricsView,
+    SkippedOrderView,
+)
 from shadowdesk.core.config import RunConfig
 from shadowdesk.paper.models import JournalEntry, PaperAccount
 from shadowdesk.paper.summary import equity_cents
@@ -58,6 +68,67 @@ def account_out(
     )
 
 
+def equity_point(entry: JournalEntry) -> EquityPointOut:
+    """One close of the equity curve, with the day's profit and loss as journaled."""
+    return EquityPointOut(
+        session=entry.session_date,
+        equity=dollars(entry.equity["equity_cents"]),
+        cash=dollars(entry.equity["cash_cents"]),
+        backfilled=entry.backfilled,
+        revision=entry.revision,
+        daily_pnl=dollars(entry.metrics["equity_change_cents"]),
+        daily_return=entry.metrics["daily_return"],
+    )
+
+
+def _equity_view(stored: Mapping[str, Any]) -> SessionEquityView:
+    return SessionEquityView(
+        session=stored["session"],
+        equity=dollars(stored["equity_cents"]),
+        cash=dollars(stored["cash_cents"]),
+        gross_exposure=stored["gross_exposure"],
+        net_exposure=stored["net_exposure"],
+    )
+
+
+def _position_view(stored: Mapping[str, Any]) -> JournalPositionView:
+    return JournalPositionView(
+        symbol=stored["symbol"],
+        quantity=stored["quantity"],
+        price=stored["price"],
+        value=dollars(stored["value_cents"]),
+        weight=stored["weight"],
+    )
+
+
+def _metrics_view(stored: Mapping[str, Any]) -> SessionMetricsView:
+    """The day's deltas; ledger entries are left to the ledger endpoint."""
+    return SessionMetricsView(
+        equity_change=dollars(stored["equity_change_cents"]),
+        daily_return=stored["daily_return"],
+        total_return=stored.get("total_return"),
+        trades=stored.get("trades"),
+        commission=stored.get("commission"),
+        slippage_cost=stored.get("slippage_cost"),
+        warnings=stored.get("warnings", []),
+        skipped_orders=[
+            SkippedOrderView(**o["intent"], note=o["note"])
+            for o in stored.get("skipped_orders", [])
+        ],
+        actions=[
+            CorporateActionView(
+                session=a["session"],
+                symbol=a["symbol"],
+                kind=a["kind"],
+                value=a["value"],
+                detail=a["detail"],
+                cash=dollars(a["cash_cents"]),
+            )
+            for a in stored.get("actions", [])
+        ],
+    )
+
+
 def entry_view(entry: JournalEntry) -> JournalEntryView:
     return JournalEntryView(
         revision=entry.revision,
@@ -66,9 +137,9 @@ def entry_view(entry: JournalEntry) -> JournalEntryView:
         created_at=entry.created_at,
         fills=entry.fills,
         orders=entry.orders,
-        positions=entry.positions,
-        equity=entry.equity,
-        metrics=entry.metrics,
+        positions=[_position_view(p) for p in entry.positions],
+        equity=_equity_view(entry.equity),
+        metrics=_metrics_view(entry.metrics),
         bars=entry.bars,
         code_version=entry.code_version,
         data_revision_note=entry.data_revision_note,

@@ -32,7 +32,7 @@ def test_session_list_defaults_to_the_latest_day(paper_client: TestClient) -> No
     day = paper_client.get(f"{API}/sessions").json()
     assert day["date"] == LAST.isoformat()
     (row,) = day["accounts"]
-    assert row["status"]["status"] == "done" and row["entry"]["equity"]["equity_cents"] > 0
+    assert row["status"]["status"] == "done" and row["entry"]["equity"]["equity"] > 0
     assert row["assumptions"]["engine"] == "reference"
     assert all(o["reason"] for o in row["entry"]["orders"])
     earlier = paper_client.get(f"{API}/sessions?date={FIRST}").json()["accounts"][0]

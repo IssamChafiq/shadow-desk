@@ -4,8 +4,9 @@
  * Shadow Desk API
  * OpenAPI spec version: 0.1.0
  */
+import type { BarValues } from './barValues';
 
 /**
- * The bar values the session was computed from.
+ * By symbol: the bar values the session was computed from.
  */
-export type JournalEntryViewBars = { [key: string]: unknown };
+export type JournalEntryViewBars = {[key: string]: BarValues};

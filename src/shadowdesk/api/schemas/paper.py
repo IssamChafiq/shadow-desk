@@ -81,6 +81,11 @@ class EquityPointOut(BaseModel):
     cash: float
     backfilled: bool = Field(description="Computed later than its own evening (catch-up).")
     revision: int
+    daily_pnl: float = Field(
+        description="Equity change since the previous close (the initial capital on the first "
+        "session), in account currency."
+    )
+    daily_return: float = Field(description="Return on the previous close (0.01 = 1 %).")
 
 
 class EquitySegment(BaseModel):
@@ -144,6 +149,69 @@ class OrderView(BaseModel):
     )
 
 
+class SessionEquityView(BaseModel):
+    """The account at the session's close."""
+
+    session: dt.date
+    equity: float = Field(description="In account currency.")
+    cash: float = Field(description="In account currency.")
+    gross_exposure: float = Field(description="Long plus short value over equity (1 = 100 %).")
+    net_exposure: float = Field(description="Long minus short value over equity (1 = 100 %).")
+
+
+class JournalPositionView(BaseModel):
+    """A holding marked at the session's close."""
+
+    symbol: str
+    quantity: float = Field(description="Shares, negative when short.")
+    price: float = Field(description="Mark price per share.")
+    value: float = Field(description="Market value, in account currency.")
+    weight: float = Field(description="Value over equity (0.5 = 50 %).")
+
+
+class BarValues(BaseModel):
+    """As-traded bar the session was computed from; null marks a missing value."""
+
+    open: float | None = None
+    high: float | None = None
+    low: float | None = None
+    close: float | None = None
+    volume: float | None = Field(default=None, description="Shares traded.")
+
+
+class SkippedOrderView(OrderView):
+    """An order due this session that did not trade."""
+
+    note: str = Field(description="Why it did not trade.")
+
+
+class CorporateActionView(BaseModel):
+    """A corporate action applied to a held position."""
+
+    session: dt.date
+    symbol: str
+    kind: str
+    value: float | None = Field(description="Dividend per share or split ratio, by kind.")
+    detail: str
+    cash: float = Field(description="Cash it moved, in account currency.")
+
+
+class SessionMetricsView(BaseModel):
+    """The day's deltas. Older journals may lack all but the first two."""
+
+    equity_change: float = Field(
+        description="Equity change since the previous close, in account currency."
+    )
+    daily_return: float = Field(description="Return on the previous close (0.01 = 1 %).")
+    total_return: float | None = Field(default=None, description="Since inception (0.01 = 1 %).")
+    trades: int | None = Field(default=None, description="Orders filled.")
+    commission: float | None = Field(default=None, description="In account currency.")
+    slippage_cost: float | None = Field(default=None, description="In account currency.")
+    warnings: list[str] = Field(default_factory=list)
+    skipped_orders: list[SkippedOrderView] = Field(default_factory=list)
+    actions: list[CorporateActionView] = Field(default_factory=list)
+
+
 class JournalEntryView(BaseModel):
     """One stored revision of an account-day: what happened and why."""
 
@@ -153,10 +221,12 @@ class JournalEntryView(BaseModel):
     created_at: dt.datetime
     fills: list[FillView]
     orders: list[OrderView] = Field(description="Queued for the next open, with reasons.")
-    positions: list[dict[str, Any]]
-    equity: dict[str, Any]
-    metrics: dict[str, Any]
-    bars: dict[str, Any] = Field(description="The bar values the session was computed from.")
+    positions: list[JournalPositionView]
+    equity: SessionEquityView
+    metrics: SessionMetricsView
+    bars: dict[str, BarValues] = Field(
+        description="By symbol: the bar values the session was computed from."
+    )
     code_version: str
     data_revision_note: str | None
     content_hash: str

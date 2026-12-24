@@ -59,7 +59,7 @@ let runs: RunSummary[]
 
 beforeEach(() => {
   accounts = [fakeAccount()]
-  points = [{ session: '2024-03-28', equity: 98500, cash: 0, backfilled: true, revision: 1 }]
+  points = [{ session: '2024-03-28', equity: 98500, cash: 0, backfilled: true, revision: 1, daily_pnl: -1500, daily_return: -0.015 }]
   runs = [
     {
       run_id: 'r-fake',

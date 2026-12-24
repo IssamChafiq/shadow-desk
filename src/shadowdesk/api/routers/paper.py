@@ -9,7 +9,13 @@ from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.exceptions import RequestValidationError
 
 from shadowdesk.api.deps import JobQueueDep, ServicesDep
-from shadowdesk.api.paper_views import account_out, assumptions_of, dollars, journal
+from shadowdesk.api.paper_views import (
+    account_out,
+    assumptions_of,
+    dollars,
+    equity_point,
+    journal,
+)
 from shadowdesk.api.routers.runs import build_config
 from shadowdesk.api.schemas.paper import (
     EquityPointOut,
@@ -169,16 +175,7 @@ def _segments(points: list[EquityPointOut]) -> list[EquitySegment]:
 def get_equity(account_id: str, services: ServicesDep) -> PaperEquity:
     """Equity at every journaled close, marked backfilled or live."""
     account = get_account(services, account_id)
-    points = [
-        EquityPointOut(
-            session=e.session_date,
-            equity=dollars(e.equity["equity_cents"]),
-            cash=dollars(e.equity["cash_cents"]),
-            backfilled=e.backfilled,
-            revision=e.revision,
-        )
-        for e in journal(services, account)
-    ]
+    points = [equity_point(e) for e in journal(services, account)]
     return PaperEquity(
         account_id=account.id,
         initial_capital=dollars(account.initial_capital_cents),
