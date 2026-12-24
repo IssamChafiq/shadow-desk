@@ -153,7 +153,7 @@ beforeEach(() => {
     if (url === '/api/v1/universes') return json(UNIVERSES)
     if (url.startsWith('/api/v1/data/symbols')) return json({ universe: { name: 'fake_universe', version: 1 }, latest_session: '2026-12-17', items: [] })
     if (url.startsWith('/api/v1/data/quality')) return json({ counts: { ok: 0, warn: 0, error: 0 }, reports: [] })
-    if (url.startsWith('/api/v1/trials/')) return json({ family: decodeURIComponent(url.split('/trials/')[1]!), trial_count: 3, next_trial: 4 })
+    if (url.startsWith('/api/v1/trials/')) return json({ family: decodeURIComponent(url.split('/trials/')[1]!), trial_count: 3, next_trial: 4, sharpe_std: 0.3, expected_max_sharpe: 0.4 })
     if (url === '/api/v1/runs' && method === 'POST') return runResponse()
     if (url.startsWith('/api/v1/runs?')) return json({ total: 0, items: [] })
     if (url.startsWith('/api/v1/jobs/job9')) return json({ id: 'job9', kind: 'backtest', lane: 'backtest', title: 'Backtest sma_cross on fake_universe v1', state: 'running', progress: 0.4, created_at: '2026-12-18T22:00:00Z', started_at: '2026-12-18T22:00:00Z', finished_at: null, cancel_requested: false, events: [], result: null, error: null })

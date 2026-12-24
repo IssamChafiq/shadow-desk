@@ -69,6 +69,7 @@ beforeEach(() => {
       first_session: '2023-01-03',
       last_session: '2023-12-29',
       price_basis: 'adjusted',
+      trials: { family: 'sma_cross:fake', trial_count: 1, dsr: 0.6, expected_max_sharpe: 0.4, post_vault: false },
     } as RunSummary,
   ]
   fetchMock = vi.fn<FetchFn>(async (input, init) => {
@@ -76,7 +77,7 @@ beforeEach(() => {
     const url = String(input)
     if (url.endsWith('/equity')) return json({ points })
     if (url.endsWith('/runs/defaults')) return json({ engines: [{ name: 'reference', label: 'Reference' }] })
-    if (url.includes('/runs/r-fake')) return json({ run_id: 'r-fake', universe: null, symbols: ['FAKEA', 'FAKEB'], config: { strategy: 'sma_cross', price_basis: 'adjusted' } })
+    if (url.includes('/runs/r-fake')) return json({ run_id: 'r-fake', universe: null, symbols: ['FAKEA', 'FAKEB'], config: { strategy: 'sma_cross', price_basis: 'adjusted' }, trials: { family: 'sma_cross:fake', trial_count: 1, dsr: 0.6, expected_max_sharpe: 0.4, post_vault: false } })
     if (url.includes('/runs')) return json({ total: runs.length, items: runs })
     if (init?.method === 'POST') {
       accounts = [...accounts, fakeAccount({ id: 'pa-2', name: 'New one' })]

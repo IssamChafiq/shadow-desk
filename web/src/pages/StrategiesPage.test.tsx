@@ -62,7 +62,7 @@ beforeEach(() => {
     if (url.startsWith('/api/v1/runs?')) {
       return json({
         total: 1,
-        items: [{ run_id: 'r-20261219-120000-abcdef', created_at: '2026-12-19T12:00:00Z', strategy: 'stack', sleeves: ['pairs_coint', 'sma_cross'], overlays: [], universe: null, symbols: 2, first_session: '2016-01-04', last_session: '2023-12-29', price_basis: 'adjusted', fill_timing: 'next_open', frictionless: false, final_equity: 1, total_return: 0, cagr: 0, sharpe: 0.42, max_drawdown: 0, trial_count: 2, research_family: 'stack:pairs_coint+sma_cross', warnings: 0 }],
+        items: [{ run_id: 'r-20261219-120000-abcdef', created_at: '2026-12-19T12:00:00Z', strategy: 'stack', sleeves: ['pairs_coint', 'sma_cross'], overlays: [], universe: null, symbols: 2, first_session: '2016-01-04', last_session: '2023-12-29', price_basis: 'adjusted', fill_timing: 'next_open', frictionless: false, final_equity: 1, total_return: 0, cagr: 0, sharpe: 0.42, max_drawdown: 0, trial_count: 2, research_family: 'stack:pairs_coint+sma_cross', warnings: 0, trials: { family: 'stack:pairs_coint+sma_cross', trial_count: 2, dsr: 0.6, expected_max_sharpe: 0.4, post_vault: false } }],
       })
     }
     return json({ title: 'Not Found', status: 404 }, 404)

@@ -21,6 +21,7 @@ function fakeSettings(): SettingsResponse {
       borrow_cost_bps_per_year: 50,
     },
     features: { ai: false, experimental_strategies: true },
+    vault: { start: null, end: null },
     sources: {
       'schedule.timezone': 'default',
       'costs.commission_bps': 'file',

@@ -13,11 +13,11 @@ vi.mock('@/components/charts/EChart', () => ({ EChart: ({ label }: { label: stri
 const A = 'r-20261219-120000-aaaaaa'
 const B = 'r-20261219-120100-bbbbbb'
 const assumptions = { engine: 'reference', price_basis: 'adjusted', fill_timing: 'next_open', fill_timing_label: 'next open', commission: 'c', slippage: 's', frictionless: false, rebalance_band: 0.02, fractional_shares: false, shorting: 'off', gross_cap: 1, risk_free: 'none', trial_count: 2, research_family: 'f' }
-const summary = (run_id: string, strategy: string, sharpe: number, engine = 'reference') => ({ engine, run_id, created_at: '2026-12-19T12:00:00Z', strategy, universe: 'fake_universe v1', symbols: 2, first_session: '2016-01-04', last_session: '2023-12-29', price_basis: 'adjusted', fill_timing: 'next_open', frictionless: false, final_equity: 1, total_return: 0.1, cagr: 0.05, sharpe, max_drawdown: -0.2, trial_count: 1, research_family: `${strategy}:fake_universe`, warnings: 0 })
+const summary = (run_id: string, strategy: string, sharpe: number, engine = 'reference') => ({ engine, run_id, created_at: '2026-12-19T12:00:00Z', strategy, universe: 'fake_universe v1', symbols: 2, first_session: '2016-01-04', last_session: '2023-12-29', price_basis: 'adjusted', fill_timing: 'next_open', frictionless: false, final_equity: 1, total_return: 0.1, cagr: 0.05, sharpe, max_drawdown: -0.2, trial_count: 1, research_family: `${strategy}:fake_universe`, warnings: 0, trials: { family: `${strategy}:fake_universe`, trial_count: 1, dsr: 0.6, expected_max_sharpe: 0.4, post_vault: false } })
 const COMPARE = {
   runs: [
-    { run_id: A, label: 'sma_cross · aaaaaa', strategy: 'sma_cross', first_session: '2016-01-04', last_session: '2023-12-29', assumptions },
-    { run_id: B, label: 'buy_and_hold · bbbbbb', strategy: 'buy_and_hold', first_session: '2016-01-04', last_session: '2023-12-29', assumptions: { ...assumptions, engine: 'backtrader', price_basis: 'raw_with_actions' } },
+    { run_id: A, label: 'sma_cross · aaaaaa', strategy: 'sma_cross', first_session: '2016-01-04', last_session: '2023-12-29', assumptions, trials: { family: 'f', trial_count: 2, dsr: 0.6, expected_max_sharpe: 0.4, post_vault: false } },
+    { run_id: B, label: 'buy_and_hold · bbbbbb', strategy: 'buy_and_hold', first_session: '2016-01-04', last_session: '2023-12-29', assumptions: { ...assumptions, engine: 'backtrader', price_basis: 'raw_with_actions' }, trials: { family: 'f', trial_count: 2, dsr: 0.6, expected_max_sharpe: 0.4, post_vault: false } },
   ],
   sessions: ['2016-01-04', '2016-01-05'],
   equity: [

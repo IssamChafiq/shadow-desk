@@ -34,6 +34,7 @@ const RUN = {
   initial_capital: 100000,
   final_equity: 142000,
   assumptions: { engine: 'reference', price_basis: 'adjusted', fill_timing: 'next_open', fill_timing_label: 'next open', commission: 'max(1, 5 bps x notional)', slippage: '2 bps half spread', frictionless: false, rebalance_band: 0.02, fractional_shares: false, shorting: 'off', gross_cap: 1, risk_free: 'none (0%)', trial_count: 3, research_family: 'sma_cross:fake_universe' },
+  trials: { family: 'sma_cross:fake_universe', trial_count: 3, dsr: 0.6, expected_max_sharpe: 0.4, post_vault: false },
   metrics,
   benchmark: { symbol: 'FAKEB', strategy: 'buy_and_hold', final_equity: 120000, metrics: { ...metrics, cagr: 0.03, sharpe: 0.3 } },
   costs: { commissions: 120.5, slippage: 40.25, borrow: 0, dividends: 0, interest: 0 },
@@ -61,6 +62,7 @@ const STACK_RUN = {
     execution: { ...RUN.config.execution, gross_cap: 2 },
   },
   assumptions: { ...RUN.assumptions, gross_cap: 2, margin: 'up to 100% of equity borrowed at the cash rate + 100 bps/yr', research_family: 'stack:buy_and_hold+sma_cross' },
+  trials: { family: 'stack:buy_and_hold+sma_cross', trial_count: 1, dsr: 0.6, expected_max_sharpe: 0.4, post_vault: false },
 }
 
 const BACKTRADER_ID = 'r-20261219-140000-abcdef'

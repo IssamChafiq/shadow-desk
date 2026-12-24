@@ -15,6 +15,7 @@ function fakeRun(priceBasis: 'adjusted' | 'raw_with_actions', engine?: 'referenc
     universe: null,
     symbols: ['FAKEA', 'FAKEB'],
     config: { strategy: 'sma_cross', price_basis: priceBasis, engine },
+    trials: { family: 'sma_cross:fake', trial_count: 1, dsr: 0.6, expected_max_sharpe: 0.4, post_vault: false },
   } as unknown as RunDetail
 }
 
