@@ -5,11 +5,13 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import polars as pl
 import pytest
 from alembic import command
+from sqlalchemy import event
 
 from shadowdesk.analytics.metrics import Metrics
 from shadowdesk.core.config import RunConfig
@@ -20,6 +22,7 @@ from shadowdesk.db.migrate import alembic_config, current_revision, upgrade
 from shadowdesk.runs.models import CostTotals, RunAssumptions, RunRecord, RunStatus
 from shadowdesk.runs.store import RunStore
 from shadowdesk.settings import get_settings
+from shadowdesk.validation.context import TrialContexts
 from shadowdesk.validation.trials import TrialRegistry, TrialSource, TrialStats
 
 NOW = dt.datetime(2026, 1, 5, 12, tzinfo=dt.UTC)
@@ -205,3 +208,47 @@ def test_migration_keeps_trial_numbers(old_db: Database, tmp_path: Path) -> None
     tables = {str(r[0]) for r in _rows(old_db, "SELECT name FROM sqlite_master")}
     assert not tables & {"trials", "studies", "vault_unlocks"}
     assert "post_vault" not in {r[1] for r in _rows(old_db, "PRAGMA table_info(runs)")}
+
+
+METRICS = Metrics(sharpe=1.4, sessions=500, skewness=-0.3, kurtosis=1.5, psr=0.97)
+
+
+def test_context_deflates_with_the_family_trials(db: Database) -> None:
+    registry = TrialRegistry(db)
+    contexts = TrialContexts(registry)
+    registry.record_many("a", TrialSource.RUN, "r", [("h", 1.4)], post_vault=False, now=NOW)
+    one = contexts.for_metrics("a", METRICS, False)
+    assert one.expected_max_sharpe == 0.0 and one.dsr is not None
+
+    items: list[tuple[str, float | None]] = [(f"h{i}", 0.2 * i) for i in range(9)]
+    registry.record_many("a", TrialSource.SWEEP, "s", items, post_vault=False, now=NOW)
+    many = contexts.for_metrics("a", METRICS, False)
+    assert many.trial_count == 10 and many.expected_max_sharpe is not None
+    assert many.expected_max_sharpe > 0.5  # annualised: a daily one would be far below
+    assert many.dsr is not None and many.dsr < one.dsr
+
+    without = contexts.for_metrics("a", Metrics(), False)
+    assert without.dsr is None and without.expected_max_sharpe == many.expected_max_sharpe
+
+
+def test_for_runs_on_50_runs_queries_the_trials_once(db: Database) -> None:
+    store = RunStore(get_settings().paths.db_path.parent / "runs", db)
+    records = [
+        store.save(
+            _record(n, f"family{n % 3}", 0.1 * n).model_copy(update={"metrics": METRICS}), {}
+        )
+        for n in range(50)
+    ]
+    statements: list[str] = []
+
+    def log(_conn: Any, _cursor: Any, statement: str, *_: Any) -> None:
+        statements.append(statement)
+
+    event.listen(db.engine, "before_cursor_execute", log)
+    contexts = TrialContexts(TrialRegistry(db)).for_runs(records)
+    event.remove(db.engine, "before_cursor_execute", log)
+
+    assert len([s for s in statements if "trials" in s]) == 1
+    assert len(contexts) == 50
+    assert {c.trial_count for c in contexts.values()} == {16, 17}
+    assert all(c.dsr is not None for c in contexts.values())

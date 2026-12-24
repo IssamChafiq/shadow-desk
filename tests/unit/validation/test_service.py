@@ -327,7 +327,12 @@ def test_detail_without_a_result_still_counts_the_trials(services: Services, run
         out = service.detail(study.study_id)
         assert out.result is None and out.study.state is JobState.QUEUED
         assert out.request == request
-        assert out.trials.trial_count == 1 and out.trials.post_vault and out.trials.dsr is None
+        assert out.trials.trial_count == 1 and out.trials.post_vault
+        # Robustness judges the base run; the other two have no result to deflate yet.
+        psr = services.runs.store.load(run_id).metrics.psr
+        assert out.trials.dsr == (
+            pytest.approx(psr, abs=1e-9) if kind is StudyKind.ROBUSTNESS else None
+        )
     for service, kind, _ in requests:
         for other, study_id in ids.items():
             if other is not kind:
@@ -423,3 +428,13 @@ def test_the_vault_period_is_a_writable_setting(services: Services) -> None:
     services.settings.update({"vault": period})
     assert services.settings.effective().vault == period
     assert services.settings.sources()["vault.start"] == "override"
+
+
+def test_with_one_trial_the_dsr_is_the_stored_psr_of_a_real_run(
+    services: Services, run_id: str
+) -> None:
+    record = services.runs.store.load(run_id)
+    context = services.contexts.for_runs([record])[run_id]
+    assert context.trial_count == 1 and context.expected_max_sharpe == 0.0
+    assert record.metrics.psr is not None
+    assert context.dsr == pytest.approx(record.metrics.psr, abs=1e-9)
