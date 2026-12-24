@@ -6,8 +6,15 @@
  */
 import type { EngineParityStatus } from './engineParityStatus';
 
+/**
+ * How closely one engine was measured to trade like the reference on one strategy.
+ */
 export interface EngineParity {
+  /** Test markets the strategy traded on (0 for the reference engine). */
+  datasets: number;
   engine: string;
   note: string;
   status: EngineParityStatus;
+  /** Fills compared (0 for the reference engine). */
+  trades: number;
 }

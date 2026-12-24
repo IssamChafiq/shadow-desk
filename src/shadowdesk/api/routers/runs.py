@@ -21,6 +21,7 @@ from shadowdesk.api.schemas.runs import (
     CompareRun,
     DrawdownSeries,
     EngineOption,
+    EngineParity,
     EquitySeries,
     IndicatorSeries,
     JournalEntryOut,
@@ -62,6 +63,7 @@ from shadowdesk.runs.views import (
     indicator_series,
     run_label,
 )
+from shadowdesk.strategies.sdk import list_strategies
 
 router = APIRouter(prefix="/runs", tags=["runs"])
 
@@ -158,7 +160,7 @@ def list_runs(
     )
 
 
-def _engine_option(info: EngineInfo) -> EngineOption:
+def _engine_option(info: EngineInfo, strategies: list[str]) -> EngineOption:
     available = is_installed(info.name)
     return EngineOption(
         name=info.name,
@@ -166,18 +168,20 @@ def _engine_option(info: EngineInfo) -> EngineOption:
         available=available,
         note=None if available else "Not installed: run just setup",
         limits=engine_limits(info.name),
+        parity={s: EngineParity.measured(info.name, s) for s in strategies},
     )
 
 
 @router.get("/defaults", operation_id="getRunDefaults")
 def get_run_defaults(service: RunServiceDep) -> RunDefaults:
     """Execution schema and configured defaults, capital, benchmark and engines (Lab form)."""
+    strategies = [*(meta.id for meta in list_strategies()), "stack"]
     return RunDefaults(
         execution_schema=ExecutionConfig.model_json_schema(),
         execution=service.default_execution().model_dump(mode="json"),
         initial_capital=RunRequest.model_fields["initial_capital"].default,
         benchmark=RunRequest.model_fields["benchmark"].default,
-        engines=[_engine_option(e) for e in list_engines()],
+        engines=[_engine_option(e, strategies) for e in list_engines()],
     )
 
 

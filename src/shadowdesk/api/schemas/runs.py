@@ -8,14 +8,33 @@ from pydantic import BaseModel, ConfigDict, Field
 from shadowdesk.core.config import EngineName, OverlaySpec, SleeveSpec
 from shadowdesk.core.types import FillTiming
 from shadowdesk.data.schema import PriceBasis
+from shadowdesk.engines.parity import ParityStatus, parity_for
 from shadowdesk.runs.models import RunRecord
 from shadowdesk.strategies.sdk import Family, Reference
 
 
 class EngineParity(BaseModel):
+    """How closely one engine was measured to trade like the reference on one strategy."""
+
     engine: str
-    status: Literal["exact", "pending", "within_tolerance", "failing"]
+    status: ParityStatus
     note: str
+    trades: int = Field(description="Fills compared (0 for the reference engine).")
+    datasets: int = Field(
+        description="Test markets the strategy traded on (0 for the reference engine)."
+    )
+
+    @classmethod
+    def measured(cls, engine: str, strategy: str) -> EngineParity:
+        """The status on file; ``strategy`` is a strategy id, or ``stack`` for a composite."""
+        result = parity_for(engine, strategy)
+        return cls(
+            engine=engine,
+            status=result.status,
+            note=result.note,
+            trades=result.trades,
+            datasets=result.datasets,
+        )
 
 
 class StrategyOut(BaseModel):
@@ -347,6 +366,10 @@ class EngineOption(BaseModel):
     note: str | None = None
     limits: list[str] = Field(
         default_factory=list, description="Settings the engine cannot run, in short."
+    )
+    parity: dict[str, EngineParity] = Field(
+        default_factory=dict,
+        description="Parity status by strategy id, plus `stack` for composites.",
     )
 
 

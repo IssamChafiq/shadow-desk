@@ -12,23 +12,12 @@ from shadowdesk.api.schemas.strategies import (
     PairsScreenRequest,
     finite,
 )
+from shadowdesk.engines.registry import list_engines
 from shadowdesk.runs.pairs import PairsScreenError, screen_pairs
 from shadowdesk.strategies.sdk import UnknownStrategyError, get_strategy, list_strategies
 from shadowdesk.strategies.stat_arb.pairs_coint import PairsCointParams
 
 router = APIRouter(prefix="/strategies", tags=["strategies"])
-
-
-#: Same for every strategy until the parity suite runs other engines.
-PARITY = [
-    EngineParity(
-        engine="reference",
-        status="exact",
-        note="The reference engine defines the expected result.",
-    ),
-    EngineParity(engine="backtrader", status="pending", note="Not available yet."),
-    EngineParity(engine="nautilus", status="pending", note="Not available yet."),
-]
 
 
 def _out(strategy_id: str) -> StrategyOut:
@@ -48,7 +37,7 @@ def _out(strategy_id: str) -> StrategyOut:
         failure_modes=meta.failure_modes,
         params_schema=strategy.Params.model_json_schema(),
         default_params=strategy.Params().model_dump(mode="json"),
-        parity=PARITY,
+        parity=[EngineParity.measured(e.name, meta.id) for e in list_engines()],
     )
 
 

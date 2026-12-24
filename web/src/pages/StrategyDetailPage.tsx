@@ -22,7 +22,7 @@ import { type JsonSchema, boundsText, fieldSpecs } from '@/lib/schemaForm/schema
 
 const PARITY_VARIANT: Record<string, 'secondary' | 'outline' | 'destructive'> = {
   exact: 'secondary',
-  within_tolerance: 'secondary',
+  approximate: 'secondary',
   pending: 'outline',
   failing: 'destructive',
 }
@@ -141,7 +141,7 @@ function StrategyView({ strategy }: { strategy: StrategyOut }) {
               <div className="flex flex-wrap gap-2">
                 {(strategy.parity ?? []).map((p) => (
                   <Badge key={p.engine} variant={PARITY_VARIANT[p.status] ?? 'outline'} title={p.note}>
-                    {p.engine}: {p.status.replace('_', ' ')}
+                    {p.engine}: {p.status}
                   </Badge>
                 ))}
               </div>

@@ -29,6 +29,7 @@ export * from './costTotals';
 export * from './coverageResponse';
 export * from './drawdownSeries';
 export * from './engineOption';
+export * from './engineOptionParity';
 export * from './engineParity';
 export * from './engineParityStatus';
 export * from './entryKind';

@@ -1002,6 +1002,14 @@
               }
             ],
             "title": "Note"
+          },
+          "parity": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EngineParity"
+            },
+            "description": "Parity status by strategy id, plus `stack` for composites.",
+            "title": "Parity",
+            "type": "object"
           }
         },
         "required": [
@@ -1013,7 +1021,13 @@
         "type": "object"
       },
       "EngineParity": {
+        "description": "How closely one engine was measured to trade like the reference on one strategy.",
         "properties": {
+          "datasets": {
+            "description": "Test markets the strategy traded on (0 for the reference engine).",
+            "title": "Datasets",
+            "type": "integer"
+          },
           "engine": {
             "title": "Engine",
             "type": "string"
@@ -1025,18 +1039,25 @@
           "status": {
             "enum": [
               "exact",
-              "pending",
-              "within_tolerance",
-              "failing"
+              "approximate",
+              "failing",
+              "pending"
             ],
             "title": "Status",
             "type": "string"
+          },
+          "trades": {
+            "description": "Fills compared (0 for the reference engine).",
+            "title": "Trades",
+            "type": "integer"
           }
         },
         "required": [
           "engine",
           "status",
-          "note"
+          "note",
+          "trades",
+          "datasets"
         ],
         "title": "EngineParity",
         "type": "object"

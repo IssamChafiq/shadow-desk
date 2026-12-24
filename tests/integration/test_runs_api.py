@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import polars as pl
@@ -13,7 +14,7 @@ from fastapi.testclient import TestClient
 from _support.api import wait_for_job
 from _support.market import Clock, FakeProvider, make_actions, make_bars, utc
 from shadowdesk.api.main import create_app
-from shadowdesk.engines import registry
+from shadowdesk.engines import parity, registry
 from shadowdesk.engines.registry import is_installed
 from shadowdesk.settings import get_settings
 
@@ -403,13 +404,6 @@ def test_defaults_trials_overlays_and_sort(client: TestClient) -> None:
         "vol_target",
         "position_caps",
     ]
-    parity = client.get(f"{API}/strategies/sma_cross").json()["parity"]
-    assert [(p["engine"], p["status"]) for p in parity] == [
-        ("reference", "exact"),
-        ("backtrader", "pending"),
-        ("nautilus", "pending"),
-    ]
-
     family = "buy_and_hold:custom-x"
     assert client.get(f"{API}/trials/{family}").json() == {
         "family": family,
@@ -426,6 +420,44 @@ def test_defaults_trials_overlays_and_sort(client: TestClient) -> None:
     assert sharpes == sorted(sharpes, reverse=True)
     assert {r["run_id"] for r in by_sharpe} == {hold, sma}
     assert client.get(f"{API}/runs", params={"sort": "nope"}).status_code == 422
+
+
+def test_the_api_serves_the_measured_parity(client: TestClient) -> None:
+    engines = ["reference", "backtrader", "nautilus"]
+    strategies = client.get(f"{API}/strategies").json()
+    for s in strategies:
+        assert [p["engine"] for p in s["parity"]] == engines
+        assert "pending" not in [p["status"] for p in s["parity"]], s["id"]
+
+    keys = {s["id"] for s in strategies} | {"stack"}
+    options = client.get(f"{API}/runs/defaults").json()["engines"]
+    for option in options:
+        assert set(option["parity"]) == keys
+        assert "pending" not in [p["status"] for p in option["parity"].values()]
+    # The Lab and the strategy page read the same measurement.
+    sma = next(s for s in strategies if s["id"] == "sma_cross")
+    assert [o["parity"]["sma_cross"] for o in options] == sma["parity"]
+    measured = parity.parity_for("backtrader", "sma_cross")
+    assert measured.trades > 0 and measured.datasets > 0
+    assert sma["parity"][1] == {
+        "engine": "backtrader",
+        "status": measured.status,
+        "note": measured.note,
+        "trades": measured.trades,
+        "datasets": measured.datasets,
+    }
+
+
+def test_parity_without_a_measurement_is_pending(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    status_file = tmp_path / "parity_status.json"
+    status_file.write_text('{"engine_versions": {}, "results": {}}', encoding="utf-8")
+    monkeypatch.setattr(parity, "STATUS_PATH", status_file)
+    sma = client.get(f"{API}/strategies/sma_cross").json()["parity"]
+    assert [p["status"] for p in sma] == ["exact", "pending", "pending"]
+    options = client.get(f"{API}/runs/defaults").json()["engines"]
+    assert [o["parity"]["stack"]["status"] for o in options] == ["exact", "pending", "pending"]
 
 
 def test_symbol_chart_rescales_indicators_across_a_split(client: TestClient) -> None:

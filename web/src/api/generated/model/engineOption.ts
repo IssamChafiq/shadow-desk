@@ -4,6 +4,7 @@
  * Shadow Desk API
  * OpenAPI spec version: 0.1.0
  */
+import type { EngineOptionParity } from './engineOptionParity';
 
 export interface EngineOption {
   available: boolean;
@@ -12,4 +13,6 @@ export interface EngineOption {
   limits?: string[];
   name: string;
   note?: string | null;
+  /** Parity status by strategy id, plus `stack` for composites. */
+  parity?: EngineOptionParity;
 }

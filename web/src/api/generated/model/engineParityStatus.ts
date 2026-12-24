@@ -10,7 +10,7 @@ export type EngineParityStatus = typeof EngineParityStatus[keyof typeof EnginePa
 
 export const EngineParityStatus = {
   exact: 'exact',
-  pending: 'pending',
-  within_tolerance: 'within_tolerance',
+  approximate: 'approximate',
   failing: 'failing',
+  pending: 'pending',
 } as const;
