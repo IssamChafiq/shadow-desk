@@ -110,7 +110,7 @@ class VolTarget:
         from arch import arch_model
 
         symbols = list(weights)
-        closes = view.select(symbols).matrix("close")
+        closes = view.matrix("close", symbols=symbols)
         with np.errstate(divide="ignore", invalid="ignore"):
             returns = closes[1:] / closes[:-1] - 1.0
         complete = np.isfinite(returns).all(axis=1)

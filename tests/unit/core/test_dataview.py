@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 import datetime as dt
+import itertools
+import pickle
 
 import numpy as np
 import pytest
 
 from _support.market import make_actions
 from _support.panels import TOY_DAYS, synthetic_market, toy_panel, truncate
-from shadowdesk.core.dataview import LookAheadError, MarketPanel
+from shadowdesk.core.dataview import (
+    FIELDS,
+    MAX_SUBSETS,
+    LookAheadError,
+    MarketPanel,
+)
 from shadowdesk.data.adjust import back_adjust
 
 
@@ -97,3 +104,75 @@ def test_bars_off_the_session_axis_are_reported() -> None:
     assert "non-session" in panel.notes[0].message
     with pytest.raises(ValueError, match="increasing"):
         MarketPanel.from_frames({"FAKEA": bars}, {}, list(reversed(TOY_DAYS)))
+
+
+def _market_panel(symbols: int = 4) -> MarketPanel:
+    bars, actions, days = synthetic_market(symbols=symbols)
+    return MarketPanel.from_frames(bars, actions, days)
+
+
+@pytest.mark.parametrize("adjusted", [True, False])
+@pytest.mark.parametrize("lookback", [None, 2, 127, 10_000])
+def test_matrix_of_symbols_equals_select_then_matrix(lookback: int | None, adjusted: bool) -> None:
+    panel = _market_panel()
+    # FAKE00 (dividends, split), FAKE01 (reverse split), FAKE03 (lists late), out of order.
+    symbols = ["FAKE03", "FAKE00", "FAKE01"]
+    for index in (1, 300, 500, len(panel) - 1):
+        view = panel.view(index)
+        for field in FIELDS:
+            got = view.matrix(field, lookback, adjusted=adjusted, symbols=symbols)
+            assert not panel._subsets
+            expected = view.select(symbols).matrix(field, lookback, adjusted=adjusted)
+            panel._subsets.clear()
+            assert got.shape == expected.shape
+            assert np.array_equal(got, expected, equal_nan=True)
+            assert got.flags.c_contiguous and expected.flags.c_contiguous
+            assert not got.flags.writeable
+
+
+def test_matrix_of_an_unknown_symbol_raises() -> None:
+    view = toy_panel().view(2)
+    with pytest.raises(KeyError, match="FAKEZ is not in this panel"):
+        view.matrix(symbols=["FAKEA", "FAKEZ"])
+
+
+def test_the_subset_cache_is_bounded_and_least_recently_used() -> None:
+    panel = _market_panel(symbols=8)
+    keys = [key for size in (1, 2, 3) for key in itertools.combinations(panel.symbols, size)][
+        : MAX_SUBSETS + 1
+    ]
+    assert MAX_SUBSETS == 64 and len(keys) == 65
+    built = [panel.subset(key) for key in keys[:MAX_SUBSETS]]
+    assert panel.subset(keys[0]) is built[0]  # used again: no longer the oldest
+    panel.subset(keys[MAX_SUBSETS])
+    assert len(panel._subsets) == MAX_SUBSETS
+    assert keys[1] not in panel._subsets
+    assert panel.subset(keys[0]) is built[0]
+    rebuilt = panel.subset(keys[1])
+    assert rebuilt is not built[1]
+    assert len(panel._subsets) == MAX_SUBSETS
+    j = panel.symbol_index(keys[1][0])
+    assert rebuilt.symbols == keys[1]
+    np.testing.assert_array_equal(rebuilt.raw["close"][:, 0], panel.raw["close"][:, j])
+    np.testing.assert_array_equal(rebuilt.price_factor[:, 0], panel.price_factor[:, j])
+
+
+def test_a_pickled_panel_carries_no_subsets_and_stays_read_only() -> None:
+    panel = _market_panel()
+    size = len(pickle.dumps(panel))
+    panel.subset(["FAKE01", "FAKE00"])
+    panel.subset(["FAKE02"])
+    assert len(pickle.dumps(panel)) == size
+    copy = pickle.loads(pickle.dumps(panel))  # noqa: S301 (our own bytes)
+    assert copy._subsets == {}
+    assert len(panel._subsets) == 2  # pickling leaves the original alone
+    assert copy.sessions == panel.sessions and copy.symbols == panel.symbols
+    assert copy.events == panel.events and copy.notes == panel.notes
+    pairs = [(copy.price_factor, panel.price_factor), (copy.volume_factor, panel.volume_factor)]
+    pairs += [(copy.raw[f], panel.raw[f]) for f in FIELDS]
+    pairs += [(copy.base[f], panel.base[f]) for f in FIELDS]
+    for got, expected in pairs:
+        np.testing.assert_array_equal(got, expected)
+        assert not got.flags.writeable
+    again = copy.view(300).select(["FAKE01", "FAKE00"]).matrix()
+    np.testing.assert_array_equal(again, panel.view(300).matrix(symbols=["FAKE01", "FAKE00"]))

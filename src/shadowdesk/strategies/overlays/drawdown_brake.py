@@ -85,7 +85,7 @@ class DrawdownBrake:
         held: dict[str, float] = state.values["weights"]
         if held:
             symbols = list(held)
-            closes = view.select(symbols).matrix("close", 2)
+            closes = view.matrix("close", 2, symbols=symbols)
             if len(closes) == 2:
                 with np.errstate(divide="ignore", invalid="ignore"):
                     moves = closes[1] / closes[0] - 1.0

@@ -59,7 +59,7 @@ def portfolio_vol(view: DataView, weights: dict[str, float], lookback: int, lam:
     if not weights:
         return 0.0
     symbols = list(weights)
-    closes = view.select(symbols).matrix("close", lookback + 1)
+    closes = view.matrix("close", lookback + 1, symbols=symbols)
     if len(closes) < 22:
         return math.nan
     with np.errstate(divide="ignore", invalid="ignore"):

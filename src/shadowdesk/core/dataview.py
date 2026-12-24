@@ -28,8 +28,8 @@ import datetime as dt
 import itertools
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
-from typing import Literal
+from dataclasses import dataclass, field, fields
+from typing import Any, Literal
 
 import numpy as np
 import numpy.typing as npt
@@ -42,6 +42,9 @@ FIELDS: tuple[Field, ...] = ("open", "high", "low", "close", "volume")
 PRICE_FIELDS: tuple[Field, ...] = ("open", "high", "low", "close")
 
 FloatArray = npt.NDArray[np.float64]
+
+MAX_SUBSETS = 64
+"""Symbol subsets one panel keeps (least recently used out first)."""
 
 
 class LookAheadError(RuntimeError):
@@ -160,6 +163,21 @@ class MarketPanel:
             _symbol_index={s: j for j, s in enumerate(symbols)},
         )
 
+    def __getstate__(self) -> dict[str, Any]:
+        """Pickle the data only: cached subsets are copies that can be rebuilt."""
+        state = {f.name: getattr(self, f.name) for f in fields(self)}
+        state["_subsets"] = {}
+        return state
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        for name, value in state.items():
+            object.__setattr__(self, name, value)
+        # numpy does not keep the read-only flag through a pickle
+        for array in (*self.raw.values(), *self.base.values()):
+            _read_only(array)
+        _read_only(self.price_factor)
+        _read_only(self.volume_factor)
+
     def __len__(self) -> int:
         return len(self.sessions)
 
@@ -173,7 +191,9 @@ class MarketPanel:
             raise KeyError(f"{symbol} is not in this panel") from None
 
     def subset(self, symbols: Sequence[str]) -> MarketPanel:
-        """The same sessions restricted to ``symbols`` (in that order); cached.
+        """The same sessions restricted to ``symbols`` (in that order).
+
+        The last :data:`MAX_SUBSETS` used are cached: each one is a copy of the data.
 
         A sleeve of a composite run sees only its own universe: its "equal weight
         across symbols" or "1/N slots" must not count the other sleeves' symbols.
@@ -181,8 +201,10 @@ class MarketPanel:
         key = tuple(symbols)
         if key == self.symbols:
             return self
-        cached = self._subsets.get(key)
+        # pop with a default everywhere: threads sharing a panel must not raise
+        cached = self._subsets.pop(key, None)
         if cached is not None:
+            self._subsets[key] = cached  # back to the end: most recently used
             return cached
         cols = [self.symbol_index(s) for s in key]
         wanted = set(key)
@@ -208,6 +230,8 @@ class MarketPanel:
             _symbol_index={s: j for j, s in enumerate(key)},
         )
         self._subsets[key] = panel
+        for oldest in list(self._subsets)[:-MAX_SUBSETS]:
+            self._subsets.pop(oldest, None)
         return panel
 
     def view(self, index: int) -> DataView:
@@ -283,18 +307,37 @@ class DataView:
         return _read_only(self._panel.base[field][start : stop + 1, j] * factor[self._index, j])
 
     def matrix(
-        self, field: Field = "close", lookback: int | None = None, *, adjusted: bool = True
+        self,
+        field: Field = "close",
+        lookback: int | None = None,
+        *,
+        adjusted: bool = True,
+        symbols: Sequence[str] | None = None,
     ) -> FloatArray:
         """``field`` for every symbol up to ``as_of``: rows are sessions (oldest first),
-        columns follow :attr:`symbols`. Lets a strategy compute across symbols at once."""
+        columns follow :attr:`symbols`. Lets a strategy compute across symbols at once.
+
+        With ``symbols``, the columns are those symbols in that order. Use it for a
+        symbol set that changes over time (holdings); :meth:`select` is for a fixed
+        universe, as it keeps a copy of the data per set.
+        """
         if lookback is not None and lookback < 1:
             raise ValueError("lookback must be at least 1")
         stop = self._index
         start = 0 if lookback is None else max(0, stop + 1 - lookback)
-        if not adjusted:
-            return self._panel.raw[field][start : stop + 1]
+        rows = slice(start, stop + 1)
         factor = self._panel.volume_factor if field == "volume" else self._panel.price_factor
-        return _read_only(self._panel.base[field][start : stop + 1] * factor[self._index])
+        if symbols is None:
+            if not adjusted:
+                return self._panel.raw[field][rows]
+            return _read_only(self._panel.base[field][rows] * factor[self._index])
+        cols = np.array([self._panel.symbol_index(s) for s in symbols], dtype=np.intp)
+        # np.take keeps the result C-contiguous, as after select(). ``array[:, cols]``
+        # would not, and another memory layout changes BLAS rounding in the results.
+        if not adjusted:
+            return _read_only(np.take(self._panel.raw[field][rows], cols, axis=1))
+        values = np.take(self._panel.base[field][rows], cols, axis=1)
+        return _read_only(values * factor[self._index, cols])
 
     def latest(self, symbol: str, field: Field = "close", *, adjusted: bool = True) -> float:
         """The value of ``field`` on ``as_of`` (NaN if the symbol has no bar that day)."""
