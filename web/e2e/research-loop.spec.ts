@@ -39,7 +39,7 @@ test('build a backtest in the Lab, run it and inspect it', async ({ page }) => {
   await expect(assumptions).toContainText(/#\d+ in sma_cross:fake_e2e/)
   const metrics = page.getByLabel('Metrics')
   await expect(metrics).toContainText('CAGR')
-  await expect(metrics).toContainText(/trial #\d+ in family/)
+  await expect(metrics).toContainText(/\d+ trials? · DSR /)
 
   // Charts render on a canvas.
   await expect(page.getByRole('img', { name: 'Equity curve against the benchmark' }).locator('canvas').first()).toBeVisible()
