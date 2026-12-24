@@ -7,7 +7,8 @@
  */
 import { z } from 'zod'
 
-import type { OverlaySpec, PresetOut, RunConfig, RunRequest, SleeveSpec } from '@/api/generated/model'
+import { RunRequestEngine as ENGINES } from '@/api/generated/model'
+import type { OverlaySpec, PresetOut, RunConfig, RunRequest, RunRequestEngine, SleeveSpec } from '@/api/generated/model'
 import { parseSymbols } from '@/lib/format'
 import { type FieldSpec, zodFor } from '@/lib/schemaForm/schema'
 
@@ -51,13 +52,14 @@ export interface LabValues {
   /** Empty string = no benchmark. */
   benchmark: string
   price_basis: PriceBasis
+  engine: RunRequestEngine
   execution: Record<string, unknown>
   seed: number
   acknowledged_quality_errors: string[]
 }
 
 /** Paths of the inputs outside the generated sections (for error mapping). */
-export const TOP_LEVEL_FIELDS = new Set(['strategy', 'universe', 'symbols', 'start', 'end', 'initial_capital', 'benchmark', 'price_basis', 'seed'])
+export const TOP_LEVEL_FIELDS = new Set(['strategy', 'universe', 'symbols', 'start', 'end', 'initial_capital', 'benchmark', 'price_basis', 'engine', 'seed'])
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -87,6 +89,7 @@ export function labSchema(paramSpecs: FieldSpec[], executionSpecs: FieldSpec[]) 
       initial_capital: z.number({ error: 'Enter an amount' }).gt(0, { error: 'Must be above 0' }),
       benchmark: z.string(),
       price_basis: z.enum(['adjusted', 'raw_with_actions']),
+      engine: z.enum(ENGINES),
       execution: zodFor(executionSpecs),
       seed: z.number({ error: 'Enter a whole number' }).int({ error: 'Enter a whole number' }).min(0, { error: 'Must be at least 0' }),
       acknowledged_quality_errors: z.array(z.string()),
@@ -155,6 +158,7 @@ export function toRunRequest(v: LabValues): RunRequest {
     end: v.end,
     initial_capital: v.initial_capital,
     price_basis: v.price_basis,
+    engine: v.engine,
     execution: v.execution as RunRequest['execution'],
     benchmark: v.benchmark.trim() ? v.benchmark.trim().toUpperCase() : null,
     seed: v.seed,
@@ -181,6 +185,7 @@ export function fromRunConfig(config: RunConfig): LabValues {
     initial_capital: config.initial_capital ?? 100_000,
     benchmark: config.benchmark ?? '',
     price_basis: (config.price_basis ?? 'adjusted') as PriceBasis,
+    engine: config.engine ?? 'reference',
     execution: { ...(config.execution ?? {}) },
     seed: config.seed ?? 0,
     acknowledged_quality_errors: [...(config.acknowledged_quality_errors ?? [])],
@@ -251,9 +256,9 @@ export function loadDraft(): LabValues | null {
   try {
     const raw = sessionStorage.getItem(DRAFT_KEY)
     if (!raw) return null
-    // Drafts saved before stacks existed lack these fields.
+    // Drafts saved before stacks or the engine choice existed lack these fields.
     const draft = JSON.parse(raw) as Partial<LabValues>
-    return { mode: 'single', sleeves: [], overlays: [], ...draft } as LabValues
+    return { mode: 'single', sleeves: [], overlays: [], engine: 'reference', ...draft } as LabValues
   } catch {
     return null
   }

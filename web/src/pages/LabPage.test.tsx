@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -44,6 +44,10 @@ const STRATEGIES = [
   },
 ]
 
+function parityOf(engine: string, statuses: Record<string, string>) {
+  return Object.fromEntries(Object.entries(statuses).map(([id, status]) => [id, { engine, status, note: `${engine} on ${id}.`, trades: 1, datasets: 1 }]))
+}
+
 const DEFAULTS = {
   execution_schema: {
     $defs: { FillTiming: { enum: ['next_open', 'same_close'], title: 'FillTiming', type: 'string' } },
@@ -61,8 +65,16 @@ const DEFAULTS = {
   initial_capital: 100000,
   benchmark: 'FAKEB',
   engines: [
-    { name: 'reference', label: 'Reference', available: true, note: null },
-    { name: 'backtrader', label: 'Backtrader', available: false, note: 'Not available yet' },
+    { name: 'reference', label: 'Reference', available: true, note: null, limits: [], parity: parityOf('reference', { sma_cross: 'exact', buy_and_hold: 'exact', stack: 'exact' }) },
+    {
+      name: 'backtrader',
+      label: 'Backtrader',
+      available: true,
+      note: null,
+      limits: ['Adjusted prices only', 'Whole shares only'],
+      parity: parityOf('backtrader', { sma_cross: 'exact', buy_and_hold: 'approximate', stack: 'pending' }),
+    },
+    { name: 'nautilus', label: 'NautilusTrader', available: false, note: 'Not installed: run just setup', limits: [], parity: {} },
   ],
 }
 
@@ -149,6 +161,15 @@ beforeEach(() => {
   })
   vi.stubGlobal('fetch', fetchMock)
   vi.stubGlobal('EventSource', undefined)
+  // jsdom has no ResizeObserver, which the radio group needs to size its hidden form input.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
 })
 
 afterEach(() => {
@@ -180,8 +201,99 @@ describe('Lab page', () => {
     expect(screen.getByLabelText('Allow shorting')).not.toBeChecked()
     expect(await screen.findByText('trial #4')).toBeInTheDocument()
     expect(screen.getByText(/sma_cross:fake_universe/)).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: /Backtrader/ })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: 'Reference' })).toBeChecked()
     expect(screen.getByText(/No overlay: the strategy/)).toBeInTheDocument()
+  })
+
+  it('disables an engine that is not installed and says why', async () => {
+    renderLab()
+    await screen.findByLabelText('Fast')
+    const nautilus = screen.getByRole('radio', { name: 'NautilusTrader' })
+    expect(nautilus).toBeDisabled()
+    expect(nautilus).toHaveAccessibleDescription('Not installed: run just setup')
+    expect(screen.getByText('Not installed: run just setup')).toBeVisible()
+  })
+
+  it('submits the chosen engine', async () => {
+    const user = userEvent.setup()
+    renderLab()
+    await screen.findByLabelText('Fast')
+    await user.click(screen.getByRole('radio', { name: 'Backtrader' }))
+    expect(screen.getByRole('radio', { name: 'Backtrader' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Reference' })).not.toBeChecked()
+    await user.click(screen.getByRole('button', { name: /Run backtest/ }))
+    await screen.findByLabelText(/Job Backtest/)
+    expect(posted()).toMatchObject({ engine: 'backtrader' })
+  })
+
+  it('shows the parity of the current strategy, or of the stack', async () => {
+    const user = userEvent.setup()
+    renderLab()
+    await screen.findByLabelText('Fast')
+    const backtrader = () => screen.getByRole('radio', { name: 'Backtrader' })
+    expect(backtrader()).toHaveAccessibleDescription('exact backtrader on sma_cross.')
+    await user.click(screen.getByLabelText('Strategy'))
+    await user.click(await screen.findByRole('option', { name: 'Buy and hold' }))
+    expect(backtrader()).toHaveAccessibleDescription('approximate backtrader on buy_and_hold.')
+    await user.click(screen.getByRole('radio', { name: 'Stack' }))
+    expect(backtrader()).toHaveAccessibleDescription('not tested backtrader on stack.')
+  })
+
+  it('selects an engine with the arrow keys, skipping the one not installed', async () => {
+    const user = userEvent.setup()
+    renderLab()
+    await screen.findByLabelText('Fast')
+    const reference = screen.getByRole('radio', { name: 'Reference' })
+    const backtrader = screen.getByRole('radio', { name: 'Backtrader' })
+    reference.focus()
+    // The key stays down while the focus moves, as with a real key press.
+    await user.keyboard('{ArrowRight>}')
+    await waitFor(() => expect(backtrader).toBeChecked())
+    await user.keyboard('{/ArrowRight}')
+    expect(backtrader).toHaveFocus()
+    await user.keyboard('{ArrowRight>}')
+    await waitFor(() => expect(reference).toBeChecked())
+    await user.keyboard('{/ArrowRight}')
+  })
+
+  it('warns when the chosen engine cannot run the settings, without changing them', async () => {
+    const user = userEvent.setup()
+    renderLab()
+    await screen.findByLabelText('Fast')
+    await user.click(screen.getByLabelText('Price basis'))
+    await user.click(await screen.findByRole('option', { name: /Raw/ }))
+    expect(screen.queryByText(/cannot run these settings/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Backtrader' }))
+    expect(screen.getByText(/Backtrader cannot run these settings \(adjusted prices only\)/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Price basis')).toHaveTextContent(/Raw/)
+  })
+
+  it('shows the API refusal at the engine selector until the engine changes', async () => {
+    const message = 'Backtrader runs on adjusted prices only'
+    runResponse = () => json({ type: 'about:blank', title: 'Validation failed', status: 422, errors: [{ loc: ['body', 'engine'], msg: message, type: 'value_error' }] }, 422)
+    const user = userEvent.setup()
+    renderLab()
+    await screen.findByLabelText('Fast')
+    await user.click(screen.getByRole('radio', { name: 'Backtrader' }))
+    await user.click(screen.getByRole('button', { name: /Run backtest/ }))
+    const alert = await screen.findByText(message)
+    expect(screen.getByRole('radiogroup', { name: 'Engine' }).parentElement).toContainElement(alert)
+    expect(screen.queryByText('The API rejected the run')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Reference' }))
+    expect(screen.queryByText(message)).not.toBeInTheDocument()
+  })
+
+  it('keeps the engine of a cloned run', async () => {
+    const config = { strategy: 'sma_cross', params: { fast: 10, slow: 30 }, universe: 'fake_universe', universe_version: 1, start: '2020-01-02', end: '2023-12-29', engine: 'backtrader', execution: DEFAULTS.execution }
+    const base = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input, init) => (String(input) === '/api/v1/runs/r1' ? json({ run_id: 'r1', config }) : base(input, init)))
+    const user = userEvent.setup()
+    renderLab('/lab?from=r1')
+    expect(await screen.findByText('Cloned from run r1')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Backtrader' })).toBeChecked()
+    await user.click(screen.getByRole('button', { name: /Run backtest/ }))
+    await screen.findByLabelText(/Job Backtest/)
+    expect(posted()).toMatchObject({ engine: 'backtrader' })
   })
 
   it('validates against the schema bounds before submitting', async () => {

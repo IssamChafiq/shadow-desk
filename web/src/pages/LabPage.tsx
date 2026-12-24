@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { FlaskConical, Layers, Lock, Play, Sparkles } from 'lucide-react'
+import { RadioGroup } from 'radix-ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, FormProvider, type Resolver, useForm, useWatch } from 'react-hook-form'
 import { Link, useNavigate, useSearchParams } from 'react-router'
@@ -9,7 +10,7 @@ import { useCreateRun, useGetRun, useGetRunDefaults, useGetTrials } from '@/api/
 import { useListOverlays, useListPresets, useListStrategies } from '@/api/generated/endpoints/strategies/strategies'
 import { useGetHealth } from '@/api/generated/endpoints/system/system'
 import { useListUniverses } from '@/api/generated/endpoints/universes/universes'
-import type { EngineOption, RunDefaults, StrategyOut, UniverseOut } from '@/api/generated/model'
+import type { RunDefaults, StrategyOut, UniverseOut } from '@/api/generated/model'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -25,6 +26,7 @@ import {
   JOB_KEY,
   type LabValues,
   type Preset,
+  STACK,
   TOP_LEVEL_FIELDS,
   applyRunPreset,
   fromRunConfig,
@@ -38,6 +40,7 @@ import {
 } from '@/features/lab/labForm'
 import { OverlayBuilder } from '@/features/lab/OverlayBuilder'
 import { SleevesBuilder } from '@/features/lab/SleevesBuilder'
+import { ParityBadge } from '@/features/engines/ParityBadge'
 import { JobCard } from '@/features/jobs/JobCard'
 import { RunsTable } from '@/features/runs/RunsTable'
 import { parseSymbols } from '@/lib/format'
@@ -56,6 +59,12 @@ const FAMILY_LABEL: Record<string, string> = {
 const FILL_LABELS: Record<string, string> = {
   next_open: 'Next open (decide at close, fill next open)',
   same_close: 'Same close (optimistic)',
+}
+
+/** Which form setting each entry of an engine's ``limits`` rules out. */
+const LIMIT_BROKEN: Record<string, (basis: string, execution: Record<string, unknown>) => boolean> = {
+  'Adjusted prices only': (basis) => basis !== 'adjusted',
+  'Whole shares only': (_basis, execution) => Boolean(execution.fractional_shares),
 }
 
 function todayIso(): string {
@@ -81,6 +90,7 @@ function defaultValues(strategies: StrategyOut[], universes: UniverseOut[], defa
     initial_capital: defaults.initial_capital,
     benchmark: defaults.benchmark ?? '',
     price_basis: 'adjusted',
+    engine: 'reference',
     execution: { ...defaults.execution },
     seed: 0,
     acknowledged_quality_errors: [],
@@ -173,9 +183,9 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
   const form = useForm<LabValues>({ defaultValues: initial, resolver })
   const { register, control, setValue, handleSubmit, setError, formState } = form
 
-  const [strategyId, target, universe, symbolsText, universeVersion, execution, mode, sleeves, chosenOverlays] = useWatch({
+  const [strategyId, target, universe, symbolsText, universeVersion, execution, mode, sleeves, chosenOverlays, engine, priceBasis] = useWatch({
     control,
-    name: ['strategy', 'target', 'universe', 'symbols', 'universe_version', 'execution', 'mode', 'sleeves', 'overlays'],
+    name: ['strategy', 'target', 'universe', 'symbols', 'universe_version', 'execution', 'mode', 'sleeves', 'overlays', 'engine', 'price_basis'],
   })
   const stack = mode === 'stack'
   const strategy = strategies.find((s) => s.id === strategyId) ?? strategies[0]!
@@ -224,6 +234,18 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
     .map((id) => strategies.find((x) => x.id === id))
     .filter((x): x is StrategyOut => Boolean(x?.can_short))
   const shortingHint = shortingStrategies.length > 0 && !execution.allow_short
+
+  // The API's refusal of an engine is about these settings: drop it once one of them changes.
+  const engineSettings = `${engine} ${priceBasis} ${Boolean(execution.fractional_shares)}`
+  const settingsSeen = useRef(engineSettings)
+  useEffect(() => {
+    if (settingsSeen.current === engineSettings) return
+    settingsSeen.current = engineSettings
+    form.clearErrors('engine')
+  }, [form, engineSettings])
+
+  const chosenEngine = defaults.engines.find((e) => e.name === engine)
+  const brokenLimits = (chosenEngine?.limits ?? []).filter((limit) => LIMIT_BROKEN[limit]?.(priceBasis, execution))
 
   const setMode = (next: 'single' | 'stack') => {
     setValue('mode', next, { shouldDirty: true })
@@ -595,26 +617,53 @@ function LabForm({ initial, strategies, defaults, universes, latest, clonedFrom 
               <CardDescription>Every engine honours the same execution model; parity tests compare them.</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-[1fr_10rem]">
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Engine">
-                {defaults.engines.map((e: EngineOption) => (
-                  <Button
-                    key={e.name}
-                    type="button"
-                    role="radio"
-                    aria-checked={e.name === 'reference'}
-                    variant={e.name === 'reference' ? 'secondary' : 'outline'}
-                    size="sm"
-                    disabled={!e.available}
-                    title={e.note ?? undefined}
-                  >
-                    {e.label}
-                    {!e.available && (
-                      <Badge variant="outline" className="ml-1">
-                        Soon
-                      </Badge>
-                    )}
-                  </Button>
-                ))}
+              <div className="grid content-start gap-2">
+                <Controller
+                  control={control}
+                  name="engine"
+                  render={({ field }) => (
+                    <RadioGroup.Root className="flex flex-wrap items-start gap-4" aria-label="Engine" value={field.value} onValueChange={field.onChange}>
+                      {defaults.engines.map((e) => {
+                        const parity = e.parity?.[stack ? STACK : strategyId]
+                        const parityId = `engine-${e.name}-parity`
+                        const noteId = `engine-${e.name}-note`
+                        return (
+                          <div key={e.name} className="grid justify-items-start gap-1">
+                            <div className="flex items-center gap-1.5">
+                              <RadioGroup.Item value={e.name} disabled={!e.available} asChild>
+                                <Button
+                                  type="button"
+                                  variant={field.value === e.name ? 'secondary' : 'outline'}
+                                  size="sm"
+                                  aria-describedby={[parity && parityId, e.note && noteId].filter(Boolean).join(' ') || undefined}
+                                >
+                                  {e.label}
+                                </Button>
+                              </RadioGroup.Item>
+                              {parity && <ParityBadge id={parityId} parity={parity} />}
+                            </div>
+                            {e.note && (
+                              <p id={noteId} className="text-xs text-muted-foreground">
+                                {e.note}
+                              </p>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </RadioGroup.Root>
+                  )}
+                />
+                {error('engine') ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {error('engine')}
+                  </p>
+                ) : (
+                  brokenLimits.length > 0 && (
+                    <p role="status" className="text-xs text-destructive">
+                      {chosenEngine?.label} cannot run these settings ({brokenLimits.join(', ').toLowerCase()}): change them or choose the Reference engine.
+                    </p>
+                  )
+                )}
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="seed">Seed</Label>

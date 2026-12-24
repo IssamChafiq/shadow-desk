@@ -1,10 +1,24 @@
 import { describe, expect, it } from 'vitest'
 
-import type { SymbolChart } from '@/api/generated/model'
+import type { RunDetail, SymbolChart } from '@/api/generated/model'
 import type { ChartTheme } from '@/components/charts/chartTheme'
 import { monthlyCells, paperEquityOption } from '@/components/charts/options'
 import { buildPriceData } from '@/components/charts/priceData'
 import { bestIndexes, formatMetric } from '@/features/runs/metricFormat'
+import { rerunRequest } from '@/features/runs/rerun'
+
+describe('rerunRequest', () => {
+  const run = (engine: string) => ({ config: { strategy: 'sma_cross', universe_version: 3, engine } }) as unknown as RunDetail
+
+  it('keeps the engine of the run', () => {
+    expect(rerunRequest(run('backtrader'))).toEqual({ strategy: 'sma_cross', universe_version: 3, engine: 'backtrader', execution: null })
+    expect(rerunRequest(run('nautilus')).engine).toBe('nautilus')
+  })
+
+  it('leaves the reference engine to the API default', () => {
+    expect(rerunRequest(run('reference'))).not.toHaveProperty('engine')
+  })
+})
 
 describe('bestIndexes', () => {
   it('picks the best value by direction', () => {
