@@ -24,8 +24,8 @@ const PAIRS = {
   params_schema: { properties: { entry_z: { default: 2, exclusiveMinimum: 0, maximum: 5, description: 'Entry |z|', title: 'Entry z', type: 'number' } }, type: 'object' },
   default_params: { entry_z: 2 },
   parity: [
-    { engine: 'reference', status: 'exact', note: 'defines' },
-    { engine: 'backtrader', status: 'pending', note: 'Not available yet' },
+    { engine: 'reference', status: 'exact', note: 'The reference engine.', trades: 0, datasets: 0 },
+    { engine: 'backtrader', status: 'pending', note: 'Not tested yet.', trades: 0, datasets: 0 },
   ],
 }
 const TREND = { ...PAIRS, id: 'sma_cross', name: 'SMA cross', family: 'trend', can_short: false, summary: 'Fast above slow.' }
@@ -57,6 +57,7 @@ beforeEach(() => {
     if (url === '/api/v1/strategies/pairs_coint') return json(PAIRS)
     if (url === '/api/v1/overlays') return json(OVERLAYS)
     if (url === '/api/v1/universes') return json(UNIVERSES)
+    if (url === '/api/v1/runs/defaults') return json({ engines: [{ name: 'reference', label: 'Reference' }, { name: 'backtrader', label: 'Backtrader' }] })
     if (url === '/api/v1/strategies/pairs_coint/screen' && method === 'POST') return json(SCREEN)
     if (url.startsWith('/api/v1/runs?')) {
       return json({
@@ -108,8 +109,12 @@ describe('Strategies pages', () => {
     expect(screen.getByText('>0 – 5')).toBeInTheDocument()
     expect(screen.getByText('The relationship breaks.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Pairs Trading' })).toHaveAttribute('href', 'https://example.org/pairs')
-    expect(screen.getByText('reference: exact')).toBeInTheDocument()
-    expect(screen.getByText('backtrader: pending')).toBeInTheDocument()
+    expect(screen.getByText('Same trades as the reference engine on three test markets.')).toBeInTheDocument()
+    const parity = screen.getByRole('table', { name: 'Engine parity' })
+    const reference = await within(parity).findByRole('row', { name: /^Reference exact/ })
+    expect(within(reference).getAllByRole('cell')[2]).toHaveTextContent('The reference engine.')
+    expect(within(parity).getByRole('row', { name: /^Backtrader not tested/ })).toHaveTextContent('Not tested yet.')
+    expect(parity).not.toHaveTextContent('0')
     const runs = await screen.findByRole('table', { name: 'Runs that use it' })
     expect(within(runs).getByText('sleeve of pairs_coint + sma_cross')).toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('uses=pairs_coint'))).toBe(true)

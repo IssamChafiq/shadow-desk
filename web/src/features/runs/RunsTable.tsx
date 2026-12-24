@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useEngineLabel } from '@/features/engines/useEngineLabel'
 import { formatDateTime, formatPercent, formatRatio, formatSignedPercent } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -42,6 +43,7 @@ export function RunsTable({ pageSize = 10, controls = false, selected, onToggle,
   const runs: RunSummary[] = data?.status === 200 ? data.data.items : []
   const total = data?.status === 200 ? data.data.total : 0
   const selectable = selected !== undefined && onToggle !== undefined
+  const engineLabel = useEngineLabel({ enabled: runs.some((r) => r.engine !== 'reference') })
 
   return (
     <div className="grid gap-3">
@@ -146,7 +148,10 @@ export function RunsTable({ pageSize = 10, controls = false, selected, onToggle,
                     </Link>
                     <div className="text-[11px] text-muted-foreground">{formatDateTime(run.created_at)}</div>
                   </TableCell>
-                  <TableCell>{run.strategy}</TableCell>
+                  <TableCell>
+                    {run.strategy}
+                    {run.engine !== 'reference' && <div className="text-[11px] text-muted-foreground">{engineLabel(run.engine)}</div>}
+                  </TableCell>
                   <TableCell className="text-xs">{run.universe ?? `${run.symbols} symbol(s)`}</TableCell>
                   <TableCell className="font-mono text-xs whitespace-nowrap">
                     {run.first_session} → {run.last_session}

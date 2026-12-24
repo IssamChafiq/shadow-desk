@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useEngineLabel } from '@/features/engines/useEngineLabel'
 import { type MappedProblem, mapProblem } from '@/lib/schemaForm/problems'
 
 const FIELDS = ['name', 'colour', 'inception_date', 'initial_capital']
@@ -48,6 +49,10 @@ export function PromoteDialog({ run, open, onOpenChange }: PromoteDialogProps) {
   const [errors, setErrors] = useState<MappedProblem>(NO_ERRORS)
   const adjusted = run.config.price_basis === 'adjusted'
   const backfill = inceptionDate !== '' && inceptionDate < localToday()
+  // The server switches the account to the reference engine by itself, so the dialog has to say it.
+  const engine = run.config.engine ?? 'reference'
+  const otherEngine = engine !== 'reference'
+  const engineLabel = useEngineLabel({ enabled: open && otherEngine })
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -106,6 +111,15 @@ export function PromoteDialog({ run, open, onOpenChange }: PromoteDialogProps) {
             {field('inception_date', 'Inception date', { type: 'date', value: inceptionDate, onChange: (e) => setInceptionDate(e.target.value) })}
             {field('initial_capital', 'Capital', { type: 'number', min: 0, value: capital, onChange: (e) => setCapital(e.target.value) })}
           </div>
+          {otherEngine && (
+            <Alert>
+              <AlertTitle>Engine changes</AlertTitle>
+              <AlertDescription>
+                Paper sessions run on the reference engine. This run used {engineLabel(engine)}, so results can differ
+                slightly.
+              </AlertDescription>
+            </Alert>
+          )}
           {adjusted && (
             <Alert>
               <AlertTitle>Price basis changes</AlertTitle>

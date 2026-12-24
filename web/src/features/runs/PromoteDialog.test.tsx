@@ -9,12 +9,12 @@ import type { RunDetail } from '@/api/generated/model'
 import { PromoteDialog } from '@/features/runs/PromoteDialog'
 
 // Only the fields the dialog reads; synthetic FAKE* symbols.
-function fakeRun(priceBasis: 'adjusted' | 'raw_with_actions'): RunDetail {
+function fakeRun(priceBasis: 'adjusted' | 'raw_with_actions', engine?: 'reference' | 'backtrader' | 'nautilus'): RunDetail {
   return {
     run_id: 'r-fake',
     universe: null,
     symbols: ['FAKEA', 'FAKEB'],
-    config: { strategy: 'sma_cross', price_basis: priceBasis },
+    config: { strategy: 'sma_cross', price_basis: priceBasis, engine },
   } as unknown as RunDetail
 }
 
@@ -83,6 +83,23 @@ describe('PromoteDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Create account' }))
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(sentBody()).toMatchObject({ run_id: 'r-fake', price_basis: 'raw_with_actions', inception_date: '2024-03-15' })
+  })
+
+  it.each([
+    ['backtrader', 'Backtrader'],
+    ['nautilus', 'NautilusTrader'],
+  ] as const)('says that a %s run is traded on the reference engine', async (engine, label) => {
+    fetchMock.mockImplementation(async () => json({ engines: [{ name: engine, label }] }, 200))
+    renderDialog(fakeRun('adjusted', engine))
+    expect(
+      await screen.findByText(`Paper sessions run on the reference engine. This run used ${label}, so results can differ slightly.`),
+    ).toBeInTheDocument()
+  })
+
+  it('has no engine notice for a reference run', () => {
+    renderDialog(fakeRun('adjusted', 'reference'))
+    expect(screen.queryByText(/Paper sessions run on the reference engine/)).not.toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('shows a 422 in the dialog and keeps the input', async () => {

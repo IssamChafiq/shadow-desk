@@ -13,11 +13,11 @@ vi.mock('@/components/charts/EChart', () => ({ EChart: ({ label }: { label: stri
 const A = 'r-20261219-120000-aaaaaa'
 const B = 'r-20261219-120100-bbbbbb'
 const assumptions = { engine: 'reference', price_basis: 'adjusted', fill_timing: 'next_open', fill_timing_label: 'next open', commission: 'c', slippage: 's', frictionless: false, rebalance_band: 0.02, fractional_shares: false, shorting: 'off', gross_cap: 1, risk_free: 'none', trial_count: 2, research_family: 'f' }
-const summary = (run_id: string, strategy: string, sharpe: number) => ({ run_id, created_at: '2026-12-19T12:00:00Z', strategy, universe: 'fake_universe v1', symbols: 2, first_session: '2016-01-04', last_session: '2023-12-29', price_basis: 'adjusted', fill_timing: 'next_open', frictionless: false, final_equity: 1, total_return: 0.1, cagr: 0.05, sharpe, max_drawdown: -0.2, trial_count: 1, research_family: `${strategy}:fake_universe`, warnings: 0 })
+const summary = (run_id: string, strategy: string, sharpe: number, engine = 'reference') => ({ engine, run_id, created_at: '2026-12-19T12:00:00Z', strategy, universe: 'fake_universe v1', symbols: 2, first_session: '2016-01-04', last_session: '2023-12-29', price_basis: 'adjusted', fill_timing: 'next_open', frictionless: false, final_equity: 1, total_return: 0.1, cagr: 0.05, sharpe, max_drawdown: -0.2, trial_count: 1, research_family: `${strategy}:fake_universe`, warnings: 0 })
 const COMPARE = {
   runs: [
     { run_id: A, label: 'sma_cross · aaaaaa', strategy: 'sma_cross', first_session: '2016-01-04', last_session: '2023-12-29', assumptions },
-    { run_id: B, label: 'buy_and_hold · bbbbbb', strategy: 'buy_and_hold', first_session: '2016-01-04', last_session: '2023-12-29', assumptions: { ...assumptions, price_basis: 'raw_with_actions' } },
+    { run_id: B, label: 'buy_and_hold · bbbbbb', strategy: 'buy_and_hold', first_session: '2016-01-04', last_session: '2023-12-29', assumptions: { ...assumptions, engine: 'backtrader', price_basis: 'raw_with_actions' } },
   ],
   sessions: ['2016-01-04', '2016-01-05'],
   equity: [
@@ -49,8 +49,9 @@ beforeEach(() => {
     const url = String(input)
     if (url.startsWith('/api/v1/health')) return json({ status: 'ok', app_version: '0', python_version: '3.12', git_commit: null, paper_only: true, latest_session: null, worker_online: true, queued_jobs: 0, running_jobs: 0 })
     if (url === '/api/v1/strategies') return json([])
-    if (url.startsWith('/api/v1/runs?')) return json({ total: 2, items: [summary(A, 'sma_cross', 0.53), summary(B, 'buy_and_hold', 0.6)] })
+    if (url.startsWith('/api/v1/runs?')) return json({ total: 2, items: [summary(A, 'sma_cross', 0.53), summary(B, 'buy_and_hold', 0.6, 'backtrader')] })
     if (url === '/api/v1/runs/compare') return json(COMPARE)
+    if (url === '/api/v1/runs/defaults') return json({ engines: [{ name: 'reference', label: 'Reference' }, { name: 'backtrader', label: 'Backtrader' }] })
     return json({ title: 'Not Found', status: 404 }, 404)
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -96,5 +97,20 @@ describe('Compare page', () => {
     expect(cells(3)[1]).not.toHaveAttribute('data-best') // beta is neutral
     expect(screen.getByText('price basis differs: adjusted vs raw_with_actions')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'Correlation matrix' })).toBeInTheDocument()
+  })
+
+  it('names the engine in the runs table only for runs from another engine', async () => {
+    renderAt('/compare')
+    const table = await screen.findByRole('table', { name: 'All runs' })
+    expect(await within(table).findByText('Backtrader')).toBeInTheDocument()
+    expect(within(table).queryByText(/reference/i)).not.toBeInTheDocument()
+  })
+
+  it('shows the engine in the header of each compared run', async () => {
+    renderAt(`/compare?runs=${A},${B}`)
+    const table = await screen.findByRole('table', { name: 'Metrics comparison' })
+    const headers = within(table).getAllByRole('columnheader')
+    expect(await within(headers[2]!).findByText('Backtrader engine')).toBeInTheDocument()
+    expect(within(headers[1]!).getByText('Reference engine')).toBeInTheDocument()
   })
 })

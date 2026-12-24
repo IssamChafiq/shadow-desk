@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useEngineLabel } from '@/features/engines/useEngineLabel'
 import { ChartCard } from '@/features/runs/detail/ChartCard'
 import { RunsTable } from '@/features/runs/RunsTable'
 import { bestIndexes, formatMetric, metricLabel } from '@/features/runs/metricFormat'
@@ -93,6 +94,7 @@ export function ComparePage() {
 
 function CompareView({ result }: { result: CompareResult }) {
   const theme = useChartTheme()
+  const engineLabel = useEngineLabel()
   const labels = useMemo(() => result.runs.map((r) => r.label), [result])
   const equity = useMemo(() => overlayOption(theme, result.sessions, labels, result.equity, 'growth'), [theme, result, labels])
   const drawdown = useMemo(() => overlayOption(theme, result.sessions, labels, result.drawdown, 'drawdown'), [theme, result, labels])
@@ -135,6 +137,7 @@ function CompareView({ result }: { result: CompareResult }) {
                   <Link to={`/runs/${r.run_id}`} className="hover:underline">
                     {r.label}
                   </Link>
+                  <div className="text-[11px] font-normal text-muted-foreground">{engineLabel(String(r.assumptions.engine))} engine</div>
                   <div className="text-[11px] font-normal text-muted-foreground">
                     {r.first_session} → {r.last_session} · trial #{String(r.assumptions.trial_count)}
                   </div>

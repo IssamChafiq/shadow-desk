@@ -17,15 +17,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { FAMILY_LABEL } from '@/features/strategies/families'
+import { ParityBadge } from '@/features/engines/ParityBadge'
+import { useEngineLabel } from '@/features/engines/useEngineLabel'
 import { formatDateTime, formatNumber } from '@/lib/format'
 import { type JsonSchema, boundsText, fieldSpecs } from '@/lib/schemaForm/schema'
-
-const PARITY_VARIANT: Record<string, 'secondary' | 'outline' | 'destructive'> = {
-  exact: 'secondary',
-  approximate: 'secondary',
-  pending: 'outline',
-  failing: 'destructive',
-}
 
 /** One strategy's page: rationale, rules, parameters, references, parity, runs. */
 export function StrategyDetailPage() {
@@ -46,6 +41,7 @@ export function StrategyDetailPage() {
 
 function StrategyView({ strategy }: { strategy: StrategyOut }) {
   const specs = useMemo(() => fieldSpecs(strategy.params_schema as JsonSchema), [strategy])
+  const engineLabel = useEngineLabel()
   return (
     <>
       <PageHeader title={strategy.name} description={strategy.summary} />
@@ -138,13 +134,27 @@ function StrategyView({ strategy }: { strategy: StrategyOut }) {
             </div>
             <div>
               <h3 className="mb-1 font-medium">Engine parity</h3>
-              <div className="flex flex-wrap gap-2">
-                {(strategy.parity ?? []).map((p) => (
-                  <Badge key={p.engine} variant={PARITY_VARIANT[p.status] ?? 'outline'} title={p.note}>
-                    {p.engine}: {p.status}
-                  </Badge>
-                ))}
-              </div>
+              <p className="mb-2 text-xs text-muted-foreground">Same trades as the reference engine on three test markets.</p>
+              <Table aria-label="Engine parity">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Engine</TableHead>
+                    <TableHead>Parity</TableHead>
+                    <TableHead>Note</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(strategy.parity ?? []).map((p) => (
+                    <TableRow key={p.engine}>
+                      <TableCell className="text-xs">{engineLabel(p.engine)}</TableCell>
+                      <TableCell>
+                        <ParityBadge parity={p} />
+                      </TableCell>
+                      <TableCell className="text-xs whitespace-normal">{p.note}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             </div>
           </CardContent>
         </Card>
@@ -158,6 +168,7 @@ function StrategyView({ strategy }: { strategy: StrategyOut }) {
 function StrategyRuns({ strategyId }: { strategyId: string }) {
   const runs = useListRuns({ uses: strategyId, limit: 20 })
   const page = runs.data?.status === 200 ? runs.data.data : null
+  const engineLabel = useEngineLabel({ enabled: page?.items.some((r) => r.engine !== 'reference') ?? false })
   return (
     <Card className="mt-4">
       <CardHeader>
@@ -186,7 +197,10 @@ function StrategyRuns({ strategyId }: { strategyId: string }) {
                     </Link>
                   </TableCell>
                   <TableCell className="text-xs">{formatDateTime(r.created_at)}</TableCell>
-                  <TableCell className="text-xs">{r.sleeves?.length ? `sleeve of ${r.sleeves.join(' + ')}` : 'alone'}</TableCell>
+                  <TableCell className="text-xs">
+                    {r.sleeves?.length ? `sleeve of ${r.sleeves.join(' + ')}` : 'alone'}
+                    {r.engine !== 'reference' && <div className="text-[11px] text-muted-foreground">{engineLabel(r.engine)}</div>}
+                  </TableCell>
                   <TableCell className="text-right font-mono text-xs">{formatNumber(r.sharpe)}</TableCell>
                   <TableCell className="text-right font-mono text-xs">
                     {r.trial_count} of {r.research_family}
