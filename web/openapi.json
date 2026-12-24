@@ -2790,7 +2790,7 @@
       },
       "PaperAccountCreate": {
         "additionalProperties": false,
-        "description": "Promote to paper: a stored run or a config, run forward from the inception date.\n\nExactly one of ``run_id`` and ``config``. Either must use the\n``raw_with_actions`` price basis and trade on a single exchange calendar.",
+        "description": "Promote to paper: a stored run or a config, run forward from the inception date.\n\nExactly one of ``run_id`` and ``config``. Either must use the\n``raw_with_actions`` price basis and trade on a single exchange calendar.\nA stored run on another basis is promoted only when ``price_basis`` asks\nfor the change: the account then trades prices the run did not see.",
         "properties": {
           "colour": {
             "default": "#4f46e5",
@@ -2826,6 +2826,19 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "price_basis": {
+            "anyOf": [
+              {
+                "const": "raw_with_actions",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With run_id only: trade the stored run's config on this price basis.",
+            "title": "Price Basis"
           },
           "run_id": {
             "anyOf": [

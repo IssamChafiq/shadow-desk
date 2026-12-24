@@ -5,9 +5,9 @@ import { toast } from 'sonner'
 
 import { useCreateRun } from '@/api/generated/endpoints/runs/runs'
 import type { RunDetail } from '@/api/generated/model'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { JobCard } from '@/features/jobs/JobCard'
+import { PromoteDialog } from '@/features/runs/PromoteDialog'
 import { rerunRequest } from '@/features/runs/rerun'
 
 /** Frozen config, hashes and the actions on a run: Re-run, Clone to Lab, Promote to paper. */
@@ -15,6 +15,7 @@ export function ConfigTab({ run }: { run: RunDetail }) {
   const navigate = useNavigate()
   const create = useCreateRun()
   const [jobId, setJobId] = useState<string | null>(null)
+  const [promoting, setPromoting] = useState(false)
   const json = JSON.stringify(run.config, null, 2)
 
   const rerun = async () => {
@@ -35,13 +36,11 @@ export function ConfigTab({ run }: { run: RunDetail }) {
         <Button variant="outline" size="sm" onClick={() => navigate(`/lab?from=${run.run_id}`)}>
           <FlaskConical className="size-4" aria-hidden /> Clone to Lab
         </Button>
-        <Button variant="outline" size="sm" disabled title="Not available yet">
+        <Button variant="outline" size="sm" onClick={() => setPromoting(true)}>
           <Send className="size-4" aria-hidden /> Promote to paper
-          <Badge variant="outline" className="ml-1">
-            Soon
-          </Badge>
         </Button>
       </div>
+      <PromoteDialog run={run} open={promoting} onOpenChange={setPromoting} />
       <p className="text-xs text-muted-foreground">Re-running the same config adds a trial to its family: the count stays honest.</p>
       {jobId && <JobCard jobId={jobId} logClassName="h-24" onDismiss={() => setJobId(null)} />}
       <dl className="grid gap-1 text-xs sm:grid-cols-[10rem_1fr]">

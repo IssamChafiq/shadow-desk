@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from _support.api import API
+from _support.api import API, wait_for_job
 from _support.paper_api import CONFIG, FIRST, LAST, promote, promote_and_run
 
 
@@ -30,13 +30,15 @@ def test_future_or_today_inception_needs_no_job(paper_client: TestClient) -> Non
     assert created["job_id"] is None and created["account"]["sessions"] == 0
 
 
-def test_promote_a_stored_run_requires_raw_basis(paper_client: TestClient) -> None:
-    body = {**CONFIG, "price_basis": "adjusted"}
-    r = paper_client.post(f"{API}/runs", json=body)
+def _adjusted_run(client: TestClient) -> str:
+    r = client.post(f"{API}/runs", json={**CONFIG, "price_basis": "adjusted"})
     assert r.status_code == 202
-    from _support.api import wait_for_job
+    run_id: str = wait_for_job(client, r.json()["job_id"])["result"]["run_id"]
+    return run_id
 
-    run_id = wait_for_job(paper_client, r.json()["job_id"])["result"]["run_id"]
+
+def test_promote_a_stored_run_requires_raw_basis(paper_client: TestClient) -> None:
+    run_id = _adjusted_run(paper_client)
     bad = paper_client.post(
         f"{API}/paper-accounts",
         json={"name": "x", "inception_date": FIRST.isoformat(), "run_id": run_id},
@@ -44,6 +46,47 @@ def test_promote_a_stored_run_requires_raw_basis(paper_client: TestClient) -> No
     assert bad.status_code == 422
     assert bad.headers["content-type"].startswith("application/problem+json")
     assert "raw_with_actions" in bad.json()["errors"][0]["msg"]
+
+
+def test_adjusted_run_is_promoted_on_the_raw_basis_when_asked(
+    paper_client: TestClient,
+) -> None:
+    run_id = _adjusted_run(paper_client)
+    account = promote(
+        paper_client,
+        config=None,
+        run_id=run_id,
+        price_basis="raw_with_actions",
+        inception_date=LAST.isoformat(),
+    )["account"]
+    assert account["source_run_id"] == run_id
+    assert account["config"]["price_basis"] == "raw_with_actions"
+    assert account["assumptions"]["price_basis"] == "raw_with_actions"
+    # The stored run itself is untouched.
+    run = paper_client.get(f"{API}/runs/{run_id}").json()
+    assert run["config"]["price_basis"] == "adjusted"
+
+
+def test_basis_override_with_a_config_is_a_422(paper_client: TestClient) -> None:
+    body = {
+        "name": "x",
+        "inception_date": FIRST.isoformat(),
+        "config": CONFIG,
+        "price_basis": "raw_with_actions",
+    }
+    r = paper_client.post(f"{API}/paper-accounts", json=body)
+    assert r.status_code == 422, r.text
+    assert r.json()["errors"][0]["loc"] == ["body", "price_basis"]
+    assert paper_client.get(f"{API}/paper-accounts").json() == []
+
+
+def test_universe_config_is_stored_with_the_latest_version(paper_client: TestClient) -> None:
+    for symbols in (["FAKEA"], ["FAKEA", "FAKEB"]):
+        spec = {"name": "fake_pinned", "kind": "etf", "symbols": symbols}
+        assert paper_client.post(f"{API}/universes", json=spec).status_code == 201
+    config = {**CONFIG, "symbols": None, "universe": "fake_pinned", "universe_version": None}
+    account = promote(paper_client, config=config, inception_date=LAST.isoformat())["account"]
+    assert account["config"]["universe_version"] == 2
 
 
 @pytest.mark.parametrize(
@@ -73,6 +116,11 @@ def test_rename_archive_and_unknown(paper_client: TestClient) -> None:
     assert patched["name"] == "Renamed" and patched["colour"] == "#112233"
     assert patched["config_hash"] == account["config_hash"]
     assert paper_client.patch(url, json={"colour": "red"}).status_code == 422
+    blank = paper_client.patch(url, json={"name": "   "})
+    assert blank.status_code == 422, blank.text
+    assert blank.headers["content-type"].startswith("application/problem+json")
+    assert blank.json()["errors"][0]["loc"] == ["body", "name"]
+    assert paper_client.get(url).json()["name"] == "Renamed"
 
     archived = paper_client.delete(url).json()
     assert archived["state"] == "archived" and archived["archived_at"]

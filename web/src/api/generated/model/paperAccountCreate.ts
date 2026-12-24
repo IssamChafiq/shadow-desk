@@ -11,6 +11,8 @@ import type { RunRequest } from './runRequest';
  *
  * Exactly one of ``run_id`` and ``config``. Either must use the
  * ``raw_with_actions`` price basis and trade on a single exchange calendar.
+ * A stored run on another basis is promoted only when ``price_basis`` asks
+ * for the change: the account then trades prices the run did not see.
  */
 export interface PaperAccountCreate {
   /** @pattern ^#[0-9a-fA-F]{6}$ */
@@ -28,6 +30,8 @@ export interface PaperAccountCreate {
      * @maxLength 80
      */
   name: string;
+  /** With run_id only: trade the stored run's config on this price basis. */
+  price_basis?: 'raw_with_actions' | null;
   /** Promote this stored run's config. */
   run_id?: string | null;
 }

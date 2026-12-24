@@ -151,7 +151,7 @@ describe('Run detail page', () => {
     const body = JSON.parse(String(call?.[1]?.body)) as Record<string, unknown>
     expect(body).toMatchObject({ strategy: 'sma_cross', universe: 'fake_universe', universe_version: 1, params: { fast: 50, slow: 200 } })
     expect(body).not.toHaveProperty('engine')
-    expect(screen.getByRole('button', { name: /Promote to paper/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Promote to paper/ })).toBeEnabled()
     expect(screen.getByRole('link', { name: /Clone to Lab/ })).toHaveAttribute('href', `/lab?from=${ID}`)
     await user.click(screen.getByRole('button', { name: /Clone to Lab/ }))
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe(`/lab?from=${ID}`))

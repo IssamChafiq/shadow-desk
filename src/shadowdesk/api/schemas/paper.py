@@ -18,6 +18,8 @@ class PaperAccountCreate(BaseModel):
 
     Exactly one of ``run_id`` and ``config``. Either must use the
     ``raw_with_actions`` price basis and trade on a single exchange calendar.
+    A stored run on another basis is promoted only when ``price_basis`` asks
+    for the change: the account then trades prices the run did not see.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -28,6 +30,10 @@ class PaperAccountCreate(BaseModel):
     initial_capital: float = Field(default=100_000.0, gt=0, le=1e12)
     run_id: str | None = Field(default=None, description="Promote this stored run's config.")
     config: RunRequest | None = Field(default=None, description="Or promote an explicit config.")
+    price_basis: Literal["raw_with_actions"] | None = Field(
+        default=None,
+        description="With run_id only: trade the stored run's config on this price basis.",
+    )
 
 
 class PaperAccountPatch(BaseModel):

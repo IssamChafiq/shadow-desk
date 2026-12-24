@@ -22,6 +22,7 @@ from shadowdesk.api.schemas.paper import (
 )
 from shadowdesk.api.schemas.runs import JournalEntryOut, LedgerPage, PostingOut
 from shadowdesk.core.config import RunConfig
+from shadowdesk.data.schema import PriceBasis
 from shadowdesk.jobs.handlers import LANES
 from shadowdesk.paper.models import JournalEntry, PaperAccount
 from shadowdesk.paper.scheduler import PAPER_SESSION
@@ -54,12 +55,17 @@ def _source_config(services: Services, body: PaperAccountCreate) -> tuple[RunCon
     if (body.run_id is None) == (body.config is None):
         raise _invalid("run_id", "give exactly one of run_id and config")
     if body.config is not None:
+        if body.price_basis is not None:
+            raise _invalid("price_basis", "price_basis applies to run_id only; set it in config")
         return build_config(body.config, services.runs), None
     run_id = cast(str, body.run_id)
     try:
-        return services.runs.store.load(run_id).config, run_id
+        config = services.runs.store.load(run_id).config
     except RunNotFoundError as exc:
         raise _invalid("run_id", f"unknown run {run_id}") from exc
+    if body.price_basis is not None:
+        config = config.model_copy(update={"price_basis": PriceBasis(body.price_basis)})
+    return config, run_id
 
 
 @router.get("", operation_id="listPaperAccounts")
@@ -133,7 +139,10 @@ def update_account(
 ) -> PaperAccountOut:
     """Rename or recolour. The configuration and the journal never change."""
     account = get_account(services, account_id)
-    account = services.paper.rename_account(account.id, name=body.name, colour=body.colour)
+    try:
+        account = services.paper.rename_account(account.id, name=body.name, colour=body.colour)
+    except InvalidPaperAccountError as exc:
+        raise _invalid("name", str(exc)) from exc
     return account_out(services, account)
 
 
