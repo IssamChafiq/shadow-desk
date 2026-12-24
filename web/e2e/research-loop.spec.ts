@@ -33,7 +33,7 @@ test('build a backtest in the Lab, run it and inspect it', async ({ page }) => {
 
   await expect(page.getByRole('heading', { name: 'sma_cross on fake_e2e v1' })).toBeVisible()
   const assumptions = page.getByLabel('Assumptions')
-  await expect(assumptions).toContainText('reference')
+  await expect(assumptions).toContainText('Reference')
   await expect(assumptions).toContainText('Adjusted prices')
   await expect(assumptions).toContainText('next open')
   await expect(assumptions).toContainText(/#\d+ in sma_cross:fake_e2e/)

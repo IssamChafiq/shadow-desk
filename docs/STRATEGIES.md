@@ -705,3 +705,26 @@ The one-click preset of the Lab (`GET /presets`). It is a starting point to test
 | Overlays, in order | `regime_gate` (ADX 14, > 25 trend, < 20 range) -> `ensemble` (equal risk) -> `vol_target` (10 %/yr, up to 2x) -> `position_caps` (25 % a symbol) |
 
 The idea: trend and momentum sleeves earn in persistent moves and lose in choppy markets, mean-reversion sleeves do the opposite, and the regime gate gives each the symbols whose current state suits it. Equal risk stops the most volatile sleeve from dominating; the vol target keeps the book near 10 % a year; caps stop concentration. Each of these is a hypothesis: compare the stack with each sleeve alone and with buy-and-hold, and remember that every variation tried is another trial.
+
+## Engine parity
+
+Every strategy can run on the reference engine, Backtrader or NautilusTrader (`docs/EXECUTION.md`, section 9). The parity status says how far an outside engine has been shown to trade like the reference. It is measured by a test suite, never typed by hand.
+
+**What is measured.** Each strategy, and a desk-like stack (`stack`, used for composite runs), on each outside engine, on three markets: a synthetic trending one, a synthetic mean-reverting one and a frozen real sample of five ETFs (2021 to 2023). Orders fill at the next open, with market impact on and shorts allowed; same-close fills are tested on the trending market only. The parameters are the suite's own, chosen so that the strategy trades. A case passes when the list of (date, symbol, side, quantity) is identical, final equity is within 0.1 % and daily equity correlates above 0.999.
+
+**How to read it.** The strategy page shows one row per engine; the Lab shows the same badge next to each engine choice.
+
+| Status | Meaning |
+| --- | --- |
+| exact | Every case passed. The note gives the number of markets on which the strategy traded, the fills compared and the largest equity gap. |
+| approximate | A documented difference the engine cannot avoid; the note says which. |
+| failing | At least one case differs. Do not trust this engine for the strategy. |
+| not tested | No measurement is stored. |
+
+"Exact" covers these cases only. It does not cover your parameters or your data, and it says nothing about whether the strategy makes money. Because the engines share the decision code, it checks execution and accounting, not the signals. A gap of 0 cents is expected (see `docs/EXECUTION.md`, section 9).
+
+**How to refresh it.** Run `just test-parity` after any change in `engines/`, `strategies/` or `core/`. It fails if a measured status or an engine version differs from `src/shadowdesk/engines/parity_status.json`. To rewrite the file:
+
+    uv run pytest -m parity --write-parity-status
+
+The file is written only when every case ran. Commit it with the change. The suite compares statuses and engine versions only, so the trade counts and notes in the file can go stale until it is rewritten.

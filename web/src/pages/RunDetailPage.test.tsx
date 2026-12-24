@@ -63,6 +63,13 @@ const STACK_RUN = {
   assumptions: { ...RUN.assumptions, gross_cap: 2, margin: 'up to 100% of equity borrowed at the cash rate + 100 bps/yr', research_family: 'stack:buy_and_hold+sma_cross' },
 }
 
+const BACKTRADER_ID = 'r-20261219-140000-abcdef'
+const BACKTRADER_RUN = { ...RUN, run_id: BACKTRADER_ID, assumptions: { ...RUN.assumptions, engine: 'backtrader' } }
+const ENGINES = [
+  { name: 'reference', label: 'Reference' },
+  { name: 'backtrader', label: 'Backtrader' },
+]
+
 const TRADES = [
   { session: '2016-01-05', decided_on: '2016-01-04', symbol: 'FAKEA', side: 'buy', quantity: 100, reference_price: 50, fill_price: 50.01, commission: 2.5, slippage_cost: 1, reason: 'SMA(50) 49.1 > SMA(200) 47.2: long 50%' },
 ]
@@ -78,6 +85,8 @@ beforeEach(() => {
     if (url.startsWith('/api/v1/health')) return json({ status: 'ok', app_version: '0', python_version: '3.12', git_commit: null, paper_only: true, latest_session: null, worker_online: true, queued_jobs: 0, running_jobs: 0 })
     if (url === `/api/v1/runs/${ID}`) return json(RUN)
     if (url === `/api/v1/runs/${STACK_ID}`) return json(STACK_RUN)
+    if (url === `/api/v1/runs/${BACKTRADER_ID}`) return json(BACKTRADER_RUN)
+    if (url === '/api/v1/runs/defaults') return json({ engines: ENGINES })
     if (url === `/api/v1/runs/${STACK_ID}/stack`)
       return json({
         sessions: ['2016-01-04', '2016-01-05'],
@@ -116,7 +125,7 @@ describe('Run detail page', () => {
     renderAt(`/runs/${ID}`)
     expect(await screen.findByRole('heading', { name: 'sma_cross on fake_universe v1' })).toBeInTheDocument()
     const assumptions = screen.getByLabelText('Assumptions')
-    expect(within(assumptions).getByText('reference')).toBeInTheDocument()
+    expect(await within(assumptions).findByText('Reference')).toBeInTheDocument()
     expect(within(assumptions).getByText('Adjusted prices')).toBeInTheDocument()
     expect(within(assumptions).getByText('next open')).toBeInTheDocument()
     expect(within(assumptions).getByText('#3 in sma_cross:fake_universe')).toBeInTheDocument()
@@ -128,6 +137,13 @@ describe('Run detail page', () => {
     expect(screen.getByText('1 warning(s), 1 symbol(s) excluded')).toBeInTheDocument()
     expect(await screen.findByRole('img', { name: 'Equity curve against the benchmark' })).toBeInTheDocument()
     expect(await screen.findByText(/12\.5 bps of equity per year/)).toBeInTheDocument()
+  })
+
+  it('names the engine by its label, not its id', async () => {
+    renderAt(`/runs/${BACKTRADER_ID}`)
+    const assumptions = await screen.findByLabelText('Assumptions')
+    expect(await within(assumptions).findByText('Backtrader')).toBeInTheDocument()
+    expect(within(assumptions).queryByText('backtrader')).not.toBeInTheDocument()
   })
 
   it('lists trades with their reasons and shows the price chart', async () => {

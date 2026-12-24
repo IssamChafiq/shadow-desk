@@ -1,5 +1,6 @@
 import type { RunAssumptions } from '@/api/generated/model'
 import { Badge } from '@/components/ui/badge'
+import { useEngineLabel } from '@/features/engines/useEngineLabel'
 import { formatSession } from '@/lib/format'
 
 interface AssumptionsStripProps {
@@ -18,8 +19,9 @@ const BASIS_LABEL: Record<string, string> = {
  * fill timing, period and trial count. A number without them is not shown.
  */
 export function AssumptionsStrip({ assumptions: a, firstSession, lastSession }: AssumptionsStripProps) {
+  const engineLabel = useEngineLabel()
   const items: [string, string][] = [
-    ['Engine', a.engine],
+    ['Engine', engineLabel(a.engine)],
     ['Price basis', BASIS_LABEL[a.price_basis] ?? a.price_basis],
     ['Fills', a.fill_timing_label],
     ['Commission', a.commission],

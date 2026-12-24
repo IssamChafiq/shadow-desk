@@ -160,3 +160,36 @@ The same toy on the `adjusted` basis, with the `same_close` timing, and friction
 The trial count is the number of stored runs in the same research family (strategy plus universe), this one included.
 
 **Performance:** 10 years x 30 symbols of `sma_cross` runs in 1.6 to 1.8 s on the development machine.
+
+## 9. Other engines (Backtrader, NautilusTrader)
+
+A run names its engine (`reference` by default). The other two exist to check the reference engine's execution and accounting against libraries written by someone else.
+
+**Shared.** Strategy, overlays, order planning, sizing and the cost formulas are the reference engine's own code: `engines/desk.py` (`DeskSession`) drives its stepper phase by phase. A difference between engines therefore cannot come from a second copy of a strategy, and parity says nothing about whether the decisions are right.
+
+**Owned by each engine.** Order execution, cash and positions. Orders are sized on the *engine's* cash and holdings. Its fills (quantity, price, commission) are then booked into our portfolio and ledger, so every engine returns the same kind of result and the same metrics.
+
+**Two events per session.** Neither library can see the open, size an order on it and fill at it from a daily bar. Each session is therefore fed as an open and a close: Backtrader gets two bars with open = high = low = close, NautilusTrader gets quote ticks with bid = ask, plus one last tick to settle the day. Orders fill in full at the price moved by the planned slippage, with one commission per order. Fees and interest are posted into the engine's account.
+
+**Daily settlement.** After each session the two accounts are reconciled, as a back office does with a broker statement. Every planned trade must have a fill of exactly the planned quantity, and holdings must be identical. Cash may differ by at most 1 cent plus 2 cents per fill, because each side rounds each booking in its own way; that difference is settled into the engine's account. Anything larger stops the run with `EngineMismatchError`.
+
+**Why parity often shows a gap of 0 cents.** This is expected: a run's equity comes from our books, which copy the engine's fills. Identical equity shows that the engine filled the same quantities at the same prices and fees. The independent check of the engine's own cash and holdings is the daily reconciliation above, not the equity comparison.
+
+**Limits.**
+
+- `adjusted` basis only: neither engine applies splits or cash dividends to a held position. The API refuses other runs, and the Lab says so before submit.
+- Whole shares only.
+- Benchmarks and paper accounts always run on the reference engine. Promoting a run from another engine copies its config with `engine="reference"`.
+- Backtrader rejects orders that take cash below zero, so the adapter lends its broker 9 times the capital and takes the loan off every cash reading. Our sizing enforces the real buying power.
+- NautilusTrader uses a margin account when the run may sell short, otherwise a cash account that may borrow. Prices are labelled USD as a unit of account: there is no currency conversion.
+- NautilusTrader is an optional extra (`just setup` installs it). Without it, the engine is listed as not installed.
+
+**Run times.** One run of 30 symbols over 10 years (2,516 sessions, synthetic data, adjusted basis, shorts allowed, default parameters), measured on 2026-12-24 on the development machine (8 logical processors). Times depend on the machine and on what else it is doing.
+
+| Engine | `sma_cross` (751 fills) | `zscore_mr` (2,977 fills) |
+| --- | --- | --- |
+| Reference | 1.1 s | 10 s |
+| Backtrader | 13 s | 24 s |
+| NautilusTrader | 5 s | 25 s |
+
+The first run in a process also imports the library (about 0.3 s for Backtrader, 0.8 s for NautilusTrader in this measurement).

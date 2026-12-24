@@ -75,6 +75,7 @@ beforeEach(() => {
     const [first] = accounts
     const url = String(input)
     if (url.endsWith('/equity')) return json({ points })
+    if (url.endsWith('/runs/defaults')) return json({ engines: [{ name: 'reference', label: 'Reference' }] })
     if (url.includes('/runs/r-fake')) return json({ run_id: 'r-fake', universe: null, symbols: ['FAKEA', 'FAKEB'], config: { strategy: 'sma_cross', price_basis: 'adjusted' } })
     if (url.includes('/runs')) return json({ total: runs.length, items: runs })
     if (init?.method === 'POST') {
