@@ -47,7 +47,9 @@ class RunAssumptions(BaseModel):
     gross_cap: float
     margin: str = "none (no leverage)"
     risk_free: str
-    trial_count: int = Field(description="Runs in this research family, this one included.")
+    trial_count: int = Field(
+        description="Trials in this research family when the run was made, this one included."
+    )
     research_family: str
 
 

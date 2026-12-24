@@ -111,7 +111,7 @@ export const getGetSettingsUrl = () => {
 }
 
 /**
- * Effective schedule, cost defaults and flags, with the source of each value.
+ * Effective schedule, cost defaults, flags and vault period, with the source of each value.
  * @summary Get Settings
  */
 export const getSettings = async ( options?: RequestInit): Promise<getSettingsResponse> => {
@@ -167,7 +167,7 @@ export type GetSettingsQueryError = ProblemDetail
 
 
 /**
- * Effective schedule, cost defaults and flags, with the source of each value.
+ * Effective schedule, cost defaults, flags and vault period, with the source of each value.
  * @summary Get Settings
  */
 export function useGetSettings<TData = Awaited<ReturnType<typeof getSettings>>, TError = ProblemDetail>(
@@ -181,7 +181,7 @@ export function useGetSettings<TData = Awaited<ReturnType<typeof getSettings>>, 
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSettings>>, TError> }
 /**
- * Effective schedule, cost defaults and flags, with the source of each value.
+ * Effective schedule, cost defaults, flags and vault period, with the source of each value.
  * @summary Get Settings
  */
 export function useGetSettings<TData = Awaited<ReturnType<typeof getSettings>>, TError = ProblemDetail>(
@@ -195,7 +195,7 @@ export function useGetSettings<TData = Awaited<ReturnType<typeof getSettings>>, 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSettings>>, TError> }
 /**
- * Effective schedule, cost defaults and flags, with the source of each value.
+ * Effective schedule, cost defaults, flags and vault period, with the source of each value.
  * @summary Get Settings
  */
 export function useGetSettings<TData = Awaited<ReturnType<typeof getSettings>>, TError = ProblemDetail>(
@@ -203,7 +203,7 @@ export function useGetSettings<TData = Awaited<ReturnType<typeof getSettings>>, 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getSettings>>, TError> }
 /**
- * Effective schedule, cost defaults and flags, with the source of each value.
+ * Effective schedule, cost defaults, flags and vault period, with the source of each value.
  * @summary Get Settings
  */
 export function useGetSettings<TData = Awaited<ReturnType<typeof getSettings>>, TError = ProblemDetail>(

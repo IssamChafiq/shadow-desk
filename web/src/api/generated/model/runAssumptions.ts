@@ -25,6 +25,6 @@ export interface RunAssumptions {
   risk_free: string;
   shorting: string;
   slippage: string;
-  /** Runs in this research family, this one included. */
+  /** Trials in this research family when the run was made, this one included. */
   trial_count: number;
 }

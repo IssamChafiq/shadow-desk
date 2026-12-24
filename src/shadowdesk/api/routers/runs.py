@@ -12,7 +12,12 @@ from pydantic import ValidationError
 from shadowdesk.analytics.drawdowns import drawdown_series
 from shadowdesk.analytics.metrics import METRIC_DEFINITIONS
 from shadowdesk.analytics.periodic import ROLLING_WINDOW
-from shadowdesk.api.deps import JobQueueDep, RunServiceDep
+from shadowdesk.api.deps import (
+    JobQueueDep,
+    RunServiceDep,
+    ServicesDep,
+    domain_errors,
+)
 from shadowdesk.api.schemas.data import JobAccepted
 from shadowdesk.api.schemas.runs import (
     CandleOut,
@@ -53,7 +58,6 @@ from shadowdesk.engines.registry import (
 )
 from shadowdesk.jobs.handlers import BACKTEST, LANES
 from shadowdesk.runs.models import RunRecord
-from shadowdesk.runs.service import RunSetupError
 from shadowdesk.runs.store import RunNotFoundError, RunSort
 from shadowdesk.runs.views import (
     METRIC_DIRECTIONS,
@@ -99,15 +103,14 @@ def build_config(request: RunRequest, service: RunServiceDep) -> RunConfig:
 
 
 @router.post("", operation_id="createRun", status_code=status.HTTP_202_ACCEPTED)
-def create_run(request: RunRequest, service: RunServiceDep, jobs: JobQueueDep) -> JobAccepted:
+def create_run(
+    request: RunRequest, service: RunServiceDep, jobs: JobQueueDep, services: ServicesDep
+) -> JobAccepted:
     """Validate a backtest request and queue it; the job result holds the ``run_id``."""
     config = build_config(request, service)
-    try:
+    with domain_errors():
         prepared = service.prepare(config)
-    except RunSetupError as exc:
-        raise _invalid(
-            [{"loc": ("body", exc.field), "msg": exc.message, "type": "value_error"}]
-        ) from exc
+        services.vault.check(config.start, config.end)
     resolved = prepared.config  # universe version pinned, parameters resolved
     target = (
         f"{resolved.universe} v{resolved.universe_version}"
@@ -131,6 +134,7 @@ def create_run(request: RunRequest, service: RunServiceDep, jobs: JobQueueDep) -
 @router.get("", operation_id="listRuns")
 def list_runs(
     service: RunServiceDep,
+    services: ServicesDep,
     strategy: str | None = None,
     family: Annotated[str | None, Query(description="Research family (strategy:universe).")] = None,
     uses: Annotated[
@@ -144,19 +148,18 @@ def list_runs(
 ) -> RunPage:
     """Stored runs, most recent first unless ``sort`` says otherwise."""
     store = service.store
+    records = store.list(
+        strategy=strategy,
+        family=family,
+        uses=uses,
+        limit=limit,
+        offset=offset,
+        sort=sort,
+    )
+    trials = services.contexts.for_runs(records)
     return RunPage(
         total=store.count(strategy=strategy, family=family, uses=uses),
-        items=[
-            RunSummary.of(r)
-            for r in store.list(
-                strategy=strategy,
-                family=family,
-                uses=uses,
-                limit=limit,
-                offset=offset,
-                sort=sort,
-            )
-        ],
+        items=[RunSummary.of(r, trials[r.run_id]) for r in records],
     )
 
 
@@ -186,7 +189,9 @@ def get_run_defaults(service: RunServiceDep) -> RunDefaults:
 
 
 @router.post("/compare", operation_id="compareRuns")
-def compare_runs(request: CompareRequest, service: RunServiceDep) -> CompareResult:
+def compare_runs(
+    request: CompareRequest, service: RunServiceDep, services: ServicesDep
+) -> CompareResult:
     """2-6 runs aligned on their common sessions: curves, metrics, correlations, differences."""
     if len(set(request.run_ids)) != len(request.run_ids):
         raise _invalid(
@@ -200,6 +205,7 @@ def compare_runs(request: CompareRequest, service: RunServiceDep) -> CompareResu
         raise _invalid(
             [{"loc": ("body", "run_ids"), "msg": str(exc), "type": "value_error"}]
         ) from exc
+    trials = services.contexts.for_runs(records)
     return CompareResult(
         runs=[
             CompareRun(
@@ -209,6 +215,7 @@ def compare_runs(request: CompareRequest, service: RunServiceDep) -> CompareResu
                 first_session=r.first_session,
                 last_session=r.last_session,
                 assumptions=r.assumptions.model_dump(mode="json"),
+                trials=trials[r.run_id],
             )
             for r in records
         ],
@@ -246,7 +253,7 @@ def _table(service: RunServiceDep, run_id: str, name: str) -> pl.DataFrame:
 
 
 @router.get("/{run_id}", operation_id="getRun")
-def get_run(run_id: str, service: RunServiceDep) -> RunDetail:
+def get_run(run_id: str, service: RunServiceDep, services: ServicesDep) -> RunDetail:
     """Config, assumptions, metrics, benchmark, costs and warnings of one run."""
     record = _load(service, run_id)
     return RunDetail.model_validate(
@@ -254,6 +261,7 @@ def get_run(run_id: str, service: RunServiceDep) -> RunDetail:
             **record.model_dump(),
             "metric_definitions": METRIC_DEFINITIONS,
             "data_changed": service.snapshot_changed(record),
+            "trials": services.contexts.for_runs([record])[record.run_id],
         }
     )
 

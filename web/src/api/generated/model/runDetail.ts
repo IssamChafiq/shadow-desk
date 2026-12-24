@@ -12,6 +12,7 @@ import type { RunAssumptions } from './runAssumptions';
 import type { RunConfig } from './runConfig';
 import type { RunDetailMetricDefinitions } from './runDetailMetricDefinitions';
 import type { RunStatus } from './runStatus';
+import type { TrialContext } from './trialContext';
 import type { UniverseUsed } from './universeUsed';
 
 export interface RunDetail {
@@ -39,6 +40,8 @@ export interface RunDetail {
   sessions: number;
   status: RunStatus;
   symbols: string[];
+  /** The family's trials and the run's DSR, as of now. */
+  trials: TrialContext;
   universe: UniverseUsed | null;
   warmup_sessions: number;
   warnings: string[];

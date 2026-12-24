@@ -29,8 +29,12 @@ from shadowdesk.api.routers import (
     runs,
     sessions,
     strategies,
+    sweeps,
     trials,
     universes,
+    validation,
+    vault,
+    walkforward,
 )
 from shadowdesk.api.routers import settings as settings_router
 from shadowdesk.api.schemas.problem import ProblemDetail
@@ -198,6 +202,10 @@ def create_app(
     v1.include_router(strategies.router)
     v1.include_router(runs.router)
     v1.include_router(trials.router)
+    v1.include_router(sweeps.router)
+    v1.include_router(walkforward.router)
+    v1.include_router(validation.router)
+    v1.include_router(vault.router)
     v1.include_router(overlays.router)
     v1.include_router(paper.router)
     v1.include_router(sessions.router)

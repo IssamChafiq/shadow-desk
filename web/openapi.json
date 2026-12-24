@@ -482,6 +482,42 @@
         "title": "BenchmarkResult",
         "type": "object"
       },
+      "BootstrapResult": {
+        "description": "How far the metrics move when the run's daily returns are resampled in blocks.",
+        "properties": {
+          "block_length": {
+            "title": "Block Length",
+            "type": "number"
+          },
+          "cagr": {
+            "$ref": "#/components/schemas/Interval"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "max_drawdown": {
+            "$ref": "#/components/schemas/Interval"
+          },
+          "paths": {
+            "title": "Paths",
+            "type": "integer"
+          },
+          "sharpe": {
+            "$ref": "#/components/schemas/Interval"
+          }
+        },
+        "required": [
+          "paths",
+          "block_length",
+          "confidence",
+          "cagr",
+          "sharpe",
+          "max_drawdown"
+        ],
+        "title": "BootstrapResult",
+        "type": "object"
+      },
       "CandleOut": {
         "properties": {
           "close": {
@@ -744,6 +780,9 @@
           "strategy": {
             "title": "Strategy",
             "type": "string"
+          },
+          "trials": {
+            "$ref": "#/components/schemas/TrialContext"
           }
         },
         "required": [
@@ -752,7 +791,8 @@
           "strategy",
           "first_session",
           "last_session",
-          "assumptions"
+          "assumptions",
+          "trials"
         ],
         "title": "CompareRun",
         "type": "object"
@@ -1736,6 +1776,50 @@
           "values"
         ],
         "title": "IndicatorSeries",
+        "type": "object"
+      },
+      "Interval": {
+        "properties": {
+          "estimate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          }
+        },
+        "required": [
+          "estimate",
+          "low",
+          "high"
+        ],
+        "title": "Interval",
         "type": "object"
       },
       "JobAccepted": {
@@ -3388,6 +3472,46 @@
         "title": "PaperEquity",
         "type": "object"
       },
+      "ParamAxis": {
+        "additionalProperties": false,
+        "description": "One parameter and the values to try for it.",
+        "properties": {
+          "path": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "path",
+          "values"
+        ],
+        "title": "ParamAxis",
+        "type": "object"
+      },
       "Period": {
         "enum": [
           "today",
@@ -3918,6 +4042,116 @@
         "title": "RevisionDiff",
         "type": "object"
       },
+      "RobustnessOut": {
+        "properties": {
+          "request": {
+            "$ref": "#/components/schemas/RobustnessRequest"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RobustnessResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "study": {
+            "$ref": "#/components/schemas/StudyOut"
+          },
+          "trials": {
+            "$ref": "#/components/schemas/TrialContext"
+          }
+        },
+        "required": [
+          "study",
+          "request",
+          "trials",
+          "result"
+        ],
+        "title": "RobustnessOut",
+        "type": "object"
+      },
+      "RobustnessRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "paths": {
+            "default": 1000,
+            "maximum": 5000.0,
+            "minimum": 100.0,
+            "title": "Paths",
+            "type": "integer"
+          },
+          "run_id": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "title": "RobustnessRequest",
+        "type": "object"
+      },
+      "RobustnessResult": {
+        "properties": {
+          "bootstrap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BootstrapResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "common_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Common Start"
+          },
+          "costs": {
+            "items": {
+              "$ref": "#/components/schemas/SensitivityPoint"
+            },
+            "title": "Costs",
+            "type": "array"
+          },
+          "starts": {
+            "items": {
+              "$ref": "#/components/schemas/SensitivityPoint"
+            },
+            "title": "Starts",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bootstrap",
+          "costs",
+          "starts",
+          "common_start",
+          "warnings"
+        ],
+        "title": "RobustnessResult",
+        "type": "object"
+      },
       "RunAnalytics": {
         "description": "Series for the Run detail overview, one value per session where listed.",
         "properties": {
@@ -4094,7 +4328,7 @@
             "type": "string"
           },
           "trial_count": {
-            "description": "Runs in this research family, this one included.",
+            "description": "Trials in this research family when the run was made, this one included.",
             "title": "Trial Count",
             "type": "integer"
           }
@@ -4414,6 +4648,10 @@
             "title": "Symbols",
             "type": "array"
           },
+          "trials": {
+            "$ref": "#/components/schemas/TrialContext",
+            "description": "The family's trials and the run's DSR, as of now."
+          },
           "universe": {
             "anyOf": [
               {
@@ -4461,7 +4699,8 @@
           "ledger_entries",
           "warnings",
           "metric_definitions",
-          "data_changed"
+          "data_changed",
+          "trials"
         ],
         "title": "RunDetail",
         "type": "object"
@@ -4758,8 +4997,13 @@
             "title": "Total Return"
           },
           "trial_count": {
+            "description": "The family's trials when the run was made.",
             "title": "Trial Count",
             "type": "integer"
+          },
+          "trials": {
+            "$ref": "#/components/schemas/TrialContext",
+            "description": "The family's trials and the run's DSR, as of now."
           },
           "universe": {
             "anyOf": [
@@ -4795,6 +5039,7 @@
           "sharpe",
           "max_drawdown",
           "trial_count",
+          "trials",
           "research_family",
           "warnings"
         ],
@@ -4822,6 +5067,93 @@
           }
         },
         "title": "ScheduleSettings",
+        "type": "object"
+      },
+      "SensitivityPoint": {
+        "description": "The run again with costs times ``factor``, or started ``shift`` sessions later.",
+        "properties": {
+          "cagr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cagr"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "factor",
+          "shift",
+          "start",
+          "sharpe",
+          "cagr",
+          "max_drawdown",
+          "error"
+        ],
+        "title": "SensitivityPoint",
         "type": "object"
       },
       "SessionDay": {
@@ -5115,12 +5447,16 @@
             "description": "Origin of each value, keyed 'section.field'.",
             "title": "Sources",
             "type": "object"
+          },
+          "vault": {
+            "$ref": "#/components/schemas/VaultSettings"
           }
         },
         "required": [
           "schedule",
           "costs",
           "features",
+          "vault",
           "sources"
         ],
         "title": "SettingsResponse",
@@ -5153,6 +5489,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ScheduleSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vault": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VaultSettings"
               },
               {
                 "type": "null"
@@ -5457,6 +5803,408 @@
           "longest_down"
         ],
         "title": "StreakOut",
+        "type": "object"
+      },
+      "StudyAccepted": {
+        "description": "A queued study: follow the job, then read the study.",
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          },
+          "study_id": {
+            "title": "Study Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "study_id",
+          "job_id",
+          "state"
+        ],
+        "title": "StudyAccepted",
+        "type": "object"
+      },
+      "StudyKind": {
+        "enum": [
+          "sweep",
+          "walk_forward",
+          "robustness"
+        ],
+        "title": "StudyKind",
+        "type": "string"
+      },
+      "StudyOut": {
+        "properties": {
+          "base_run_id": {
+            "title": "Base Run Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/StudyKind"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "post_vault": {
+            "title": "Post Vault",
+            "type": "boolean"
+          },
+          "research_family": {
+            "title": "Research Family",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          },
+          "study_id": {
+            "title": "Study Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "study_id",
+          "kind",
+          "state",
+          "created_at",
+          "finished_at",
+          "job_id",
+          "base_run_id",
+          "research_family",
+          "label",
+          "post_vault",
+          "error"
+        ],
+        "title": "StudyOut",
+        "type": "object"
+      },
+      "SweepOut": {
+        "properties": {
+          "request": {
+            "$ref": "#/components/schemas/SweepRequest"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SweepResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "study": {
+            "$ref": "#/components/schemas/StudyOut"
+          },
+          "trials": {
+            "$ref": "#/components/schemas/TrialContext"
+          }
+        },
+        "required": [
+          "study",
+          "request",
+          "trials",
+          "result"
+        ],
+        "title": "SweepOut",
+        "type": "object"
+      },
+      "SweepPoint": {
+        "description": "One configuration of a sweep; ``error`` says why it was refused.",
+        "properties": {
+          "cagr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cagr"
+          },
+          "calmar": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calmar"
+          },
+          "config_hash": {
+            "title": "Config Hash",
+            "type": "string"
+          },
+          "dsr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dsr"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "psr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Psr"
+          },
+          "sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe"
+          },
+          "trades": {
+            "title": "Trades",
+            "type": "integer"
+          },
+          "turnover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turnover"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "object"
+          },
+          "volatility": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volatility"
+          }
+        },
+        "required": [
+          "index",
+          "values",
+          "config_hash",
+          "sharpe",
+          "cagr",
+          "calmar",
+          "max_drawdown",
+          "volatility",
+          "turnover",
+          "psr",
+          "trades",
+          "error"
+        ],
+        "title": "SweepPoint",
+        "type": "object"
+      },
+      "SweepRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "axes": {
+            "items": {
+              "$ref": "#/components/schemas/ParamAxis"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Axes",
+            "type": "array"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "max_points": {
+            "default": 100,
+            "maximum": 200.0,
+            "minimum": 2.0,
+            "title": "Max Points",
+            "type": "integer"
+          },
+          "method": {
+            "default": "grid",
+            "enum": [
+              "grid",
+              "random"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "run_id": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Run Id",
+            "type": "string"
+          },
+          "seed": {
+            "default": 0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          }
+        },
+        "required": [
+          "run_id",
+          "axes"
+        ],
+        "title": "SweepRequest",
+        "type": "object"
+      },
+      "SweepResult": {
+        "properties": {
+          "axes": {
+            "items": {
+              "$ref": "#/components/schemas/ParamAxis"
+            },
+            "title": "Axes",
+            "type": "array"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/SweepPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "axes",
+          "points",
+          "warnings"
+        ],
+        "title": "SweepResult",
         "type": "object"
       },
       "SymbolChart": {
@@ -5888,9 +6636,69 @@
         "title": "TradeOut",
         "type": "object"
       },
-      "TrialsOut": {
-        "description": "Trial registry of one research family.",
+      "TrialContext": {
+        "description": "What has to be shown next to a Sharpe ratio: how hard it was looked for.\n\n``dsr`` (Deflated Sharpe Ratio) is the probability that the true Sharpe beats\nthe best one expected by luck alone among ``trial_count`` configurations,\n``expected_max_sharpe`` being that luck benchmark, annualised.",
         "properties": {
+          "dsr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dsr"
+          },
+          "expected_max_sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Max Sharpe"
+          },
+          "family": {
+            "title": "Family",
+            "type": "string"
+          },
+          "post_vault": {
+            "title": "Post Vault",
+            "type": "boolean"
+          },
+          "trial_count": {
+            "title": "Trial Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "family",
+          "trial_count",
+          "dsr",
+          "expected_max_sharpe",
+          "post_vault"
+        ],
+        "title": "TrialContext",
+        "type": "object"
+      },
+      "TrialsOut": {
+        "description": "Trial registry of one research family.\n\nA trial is one configuration tried: a run, a sweep point or a walk-forward\nparameter set.",
+        "properties": {
+          "expected_max_sharpe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Best annualised Sharpe expected by luck alone among this many trials.",
+            "title": "Expected Max Sharpe"
+          },
           "family": {
             "title": "Family",
             "type": "string"
@@ -5900,8 +6708,20 @@
             "title": "Next Trial",
             "type": "integer"
           },
+          "sharpe_std": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Standard deviation of the trials' Sharpe ratios, annualised (null below two Sharpes).",
+            "title": "Sharpe Std"
+          },
           "trial_count": {
-            "description": "Runs already stored in this family.",
+            "description": "Configurations already tried in this family.",
             "title": "Trial Count",
             "type": "integer"
           }
@@ -5909,7 +6729,9 @@
         "required": [
           "family",
           "trial_count",
-          "next_trial"
+          "next_trial",
+          "sharpe_std",
+          "expected_max_sharpe"
         ],
         "title": "TrialsOut",
         "type": "object"
@@ -6141,6 +6963,433 @@
           "version"
         ],
         "title": "UniverseUsed",
+        "type": "object"
+      },
+      "UnlockRequest": {
+        "additionalProperties": false,
+        "description": "Why the vault is being opened; the reason is logged for good.",
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "UnlockRequest",
+        "type": "object"
+      },
+      "VaultOut": {
+        "description": "The vault: a hold-out period research may not look at until it is unlocked.",
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "settings",
+              "first_paper_account",
+              "today"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "unlocks": {
+            "items": {
+              "$ref": "#/components/schemas/VaultUnlock"
+            },
+            "title": "Unlocks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "source",
+          "locked",
+          "unlocks"
+        ],
+        "title": "VaultOut",
+        "type": "object"
+      },
+      "VaultSettings": {
+        "description": "The hold-out period kept out of research until it is unlocked.\n\nBoth dates or neither; with neither, the application picks the period itself.",
+        "properties": {
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          }
+        },
+        "title": "VaultSettings",
+        "type": "object"
+      },
+      "VaultUnlock": {
+        "properties": {
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "unlocked_at": {
+            "format": "date-time",
+            "title": "Unlocked At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "unlocked_at",
+          "period_start",
+          "period_end",
+          "reason"
+        ],
+        "title": "VaultUnlock",
+        "type": "object"
+      },
+      "WalkForwardOut": {
+        "properties": {
+          "request": {
+            "$ref": "#/components/schemas/WalkForwardRequest"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WalkForwardResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "study": {
+            "$ref": "#/components/schemas/StudyOut"
+          },
+          "trials": {
+            "$ref": "#/components/schemas/TrialContext"
+          }
+        },
+        "required": [
+          "study",
+          "request",
+          "trials",
+          "result"
+        ],
+        "title": "WalkForwardOut",
+        "type": "object"
+      },
+      "WalkForwardRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "anchored": {
+            "default": false,
+            "title": "Anchored",
+            "type": "boolean"
+          },
+          "axes": {
+            "items": {
+              "$ref": "#/components/schemas/ParamAxis"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Axes",
+            "type": "array"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "in_sample_years": {
+            "default": 3,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "In Sample Years",
+            "type": "integer"
+          },
+          "max_points": {
+            "default": 50,
+            "maximum": 100.0,
+            "minimum": 2.0,
+            "title": "Max Points",
+            "type": "integer"
+          },
+          "objective": {
+            "default": "sharpe",
+            "enum": [
+              "sharpe",
+              "calmar"
+            ],
+            "title": "Objective",
+            "type": "string"
+          },
+          "out_of_sample_years": {
+            "default": 1,
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Out Of Sample Years",
+            "type": "integer"
+          },
+          "run_id": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Run Id",
+            "type": "string"
+          },
+          "seed": {
+            "default": 0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          }
+        },
+        "required": [
+          "run_id",
+          "axes"
+        ],
+        "title": "WalkForwardRequest",
+        "type": "object"
+      },
+      "WalkForwardResult": {
+        "properties": {
+          "degradation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degradation"
+          },
+          "equity": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Equity",
+            "type": "array"
+          },
+          "in_sample_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Sample Mean"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/Metrics"
+          },
+          "out_of_sample": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Out Of Sample"
+          },
+          "sessions": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Sessions",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/WalkForwardWindow"
+            },
+            "title": "Windows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "windows",
+          "sessions",
+          "equity",
+          "metrics",
+          "in_sample_mean",
+          "out_of_sample",
+          "degradation",
+          "warnings"
+        ],
+        "title": "WalkForwardResult",
+        "type": "object"
+      },
+      "WalkForwardWindow": {
+        "description": "Parameters chosen on the in-sample period, judged on the one that follows it.",
+        "properties": {
+          "chosen": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen"
+          },
+          "in_sample": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Sample"
+          },
+          "in_sample_end": {
+            "format": "date",
+            "title": "In Sample End",
+            "type": "string"
+          },
+          "in_sample_start": {
+            "format": "date",
+            "title": "In Sample Start",
+            "type": "string"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "out_of_sample": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Out Of Sample"
+          },
+          "out_of_sample_end": {
+            "format": "date",
+            "title": "Out Of Sample End",
+            "type": "string"
+          },
+          "out_of_sample_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Out Of Sample Return"
+          },
+          "out_of_sample_start": {
+            "format": "date",
+            "title": "Out Of Sample Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "in_sample_start",
+          "in_sample_end",
+          "out_of_sample_start",
+          "out_of_sample_end",
+          "chosen",
+          "in_sample",
+          "out_of_sample",
+          "out_of_sample_return"
+        ],
+        "title": "WalkForwardWindow",
         "type": "object"
       }
     }
@@ -9378,7 +10627,7 @@
     },
     "/api/v1/settings": {
       "get": {
-        "description": "Effective schedule, cost defaults and flags, with the source of each value.",
+        "description": "Effective schedule, cost defaults, flags and vault period, with the source of each value.",
         "operationId": "getSettings",
         "responses": {
           "200": {
@@ -9718,9 +10967,154 @@
         ]
       }
     },
+    "/api/v1/sweeps": {
+      "post": {
+        "description": "Queue a parameter sweep of a stored run; every point that runs is a trial.",
+        "operationId": "createSweep",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SweepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Create Sweep",
+        "tags": [
+          "sweeps"
+        ]
+      }
+    },
+    "/api/v1/sweeps/{study_id}": {
+      "get": {
+        "description": "A sweep: its state, its points with their DSR once finished.",
+        "operationId": "getSweep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "study_id",
+            "required": true,
+            "schema": {
+              "title": "Study Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SweepOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Sweep",
+        "tags": [
+          "sweeps"
+        ]
+      }
+    },
     "/api/v1/trials/{family}": {
       "get": {
-        "description": "How many runs a research family already holds.\n\nEvery run in a family is a trial: the more configurations tried, the more\nlikely the best one looks good by luck. The Lab shows this count before\nyou run, so each extra trial is a conscious choice.",
+        "description": "How many configurations a research family already holds.\n\nEvery configuration tried in a family is a trial (a run, a sweep point, a\nwalk-forward parameter set): the more of them, the more likely the best one\nlooks good by luck. The Lab shows this count before you run, so each extra\ntrial is a conscious choice.",
         "operationId": "getTrials",
         "parameters": [
           {
@@ -10012,6 +11406,544 @@
         "summary": "Get Universe",
         "tags": [
           "universes"
+        ]
+      }
+    },
+    "/api/v1/validation/bootstrap": {
+      "post": {
+        "description": "Queue the robustness analysis of a stored run (bootstrap, costs, start date).",
+        "operationId": "createRobustness",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RobustnessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Create Robustness",
+        "tags": [
+          "validation"
+        ]
+      }
+    },
+    "/api/v1/validation/studies": {
+      "get": {
+        "description": "Sweeps, walk-forwards and robustness analyses, newest first.",
+        "operationId": "listStudies",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StudyKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "description": "Studies started from this run.",
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Studies started from this run.",
+              "title": "Run Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StudyOut"
+                  },
+                  "title": "Response Liststudies",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "List Studies",
+        "tags": [
+          "validation"
+        ]
+      }
+    },
+    "/api/v1/validation/{study_id}": {
+      "get": {
+        "description": "A robustness analysis: its state and, once finished, its result.",
+        "operationId": "getRobustness",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "study_id",
+            "required": true,
+            "schema": {
+              "title": "Study Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RobustnessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Robustness",
+        "tags": [
+          "validation"
+        ]
+      }
+    },
+    "/api/v1/vault": {
+      "get": {
+        "description": "The hold-out period, whether it is locked and the log of unlocks.",
+        "operationId": "getVault",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Vault",
+        "tags": [
+          "vault"
+        ]
+      }
+    },
+    "/api/v1/vault/unlock": {
+      "post": {
+        "description": "Open the vault for good; the period and the reason are logged.",
+        "operationId": "unlockVault",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Unlock Vault",
+        "tags": [
+          "vault"
+        ]
+      }
+    },
+    "/api/v1/walkforward": {
+      "post": {
+        "description": "Queue a walk-forward of a stored run; every distinct parameter set is a trial.",
+        "operationId": "createWalkForward",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalkForwardRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Create Walk Forward",
+        "tags": [
+          "walkforward"
+        ]
+      }
+    },
+    "/api/v1/walkforward/{study_id}": {
+      "get": {
+        "description": "A walk-forward: its state, windows and stitched out-of-sample curve once finished.",
+        "operationId": "getWalkForward",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "study_id",
+            "required": true,
+            "schema": {
+              "title": "Study Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalkForwardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Validation failed (field errors in `errors`)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal error"
+          }
+        },
+        "summary": "Get Walk Forward",
+        "tags": [
+          "walkforward"
         ]
       }
     }

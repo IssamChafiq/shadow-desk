@@ -6,6 +6,7 @@
  */
 import type { FillTiming } from './fillTiming';
 import type { PriceBasis } from './priceBasis';
+import type { TrialContext } from './trialContext';
 
 export interface RunSummary {
   cagr: number | null;
@@ -27,7 +28,10 @@ export interface RunSummary {
   strategy: string;
   symbols: number;
   total_return: number | null;
+  /** The family's trials when the run was made. */
   trial_count: number;
+  /** The family's trials and the run's DSR, as of now. */
+  trials: TrialContext;
   universe: string | null;
   warnings: number;
 }

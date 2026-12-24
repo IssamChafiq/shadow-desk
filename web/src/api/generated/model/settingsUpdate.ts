@@ -7,6 +7,7 @@
 import type { CostDefaults } from './costDefaults';
 import type { FeatureFlags } from './featureFlags';
 import type { ScheduleSettings } from './scheduleSettings';
+import type { VaultSettings } from './vaultSettings';
 
 /**
  * Sections to override; each given section replaces that section's overrides.
@@ -15,4 +16,5 @@ export interface SettingsUpdate {
   costs?: CostDefaults | null;
   features?: FeatureFlags | null;
   schedule?: ScheduleSettings | null;
+  vault?: VaultSettings | null;
 }

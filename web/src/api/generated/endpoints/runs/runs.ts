@@ -2146,11 +2146,12 @@ export const getGetTrialsUrl = (family: string,) => {
 }
 
 /**
- * How many runs a research family already holds.
+ * How many configurations a research family already holds.
  *
- * Every run in a family is a trial: the more configurations tried, the more
- * likely the best one looks good by luck. The Lab shows this count before
- * you run, so each extra trial is a conscious choice.
+ * Every configuration tried in a family is a trial (a run, a sweep point, a
+ * walk-forward parameter set): the more of them, the more likely the best one
+ * looks good by luck. The Lab shows this count before you run, so each extra
+ * trial is a conscious choice.
  * @summary Get Trials
  */
 export const getTrials = async (family: string, options?: RequestInit): Promise<getTrialsResponse> => {
@@ -2206,11 +2207,12 @@ export type GetTrialsQueryError = ProblemDetail
 
 
 /**
- * How many runs a research family already holds.
+ * How many configurations a research family already holds.
  *
- * Every run in a family is a trial: the more configurations tried, the more
- * likely the best one looks good by luck. The Lab shows this count before
- * you run, so each extra trial is a conscious choice.
+ * Every configuration tried in a family is a trial (a run, a sweep point, a
+ * walk-forward parameter set): the more of them, the more likely the best one
+ * looks good by luck. The Lab shows this count before you run, so each extra
+ * trial is a conscious choice.
  * @summary Get Trials
  */
 export function useGetTrials<TData = Awaited<ReturnType<typeof getTrials>>, TError = ProblemDetail>(
@@ -2224,11 +2226,12 @@ export function useGetTrials<TData = Awaited<ReturnType<typeof getTrials>>, TErr
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTrials>>, TError> }
 /**
- * How many runs a research family already holds.
+ * How many configurations a research family already holds.
  *
- * Every run in a family is a trial: the more configurations tried, the more
- * likely the best one looks good by luck. The Lab shows this count before
- * you run, so each extra trial is a conscious choice.
+ * Every configuration tried in a family is a trial (a run, a sweep point, a
+ * walk-forward parameter set): the more of them, the more likely the best one
+ * looks good by luck. The Lab shows this count before you run, so each extra
+ * trial is a conscious choice.
  * @summary Get Trials
  */
 export function useGetTrials<TData = Awaited<ReturnType<typeof getTrials>>, TError = ProblemDetail>(
@@ -2242,11 +2245,12 @@ export function useGetTrials<TData = Awaited<ReturnType<typeof getTrials>>, TErr
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTrials>>, TError> }
 /**
- * How many runs a research family already holds.
+ * How many configurations a research family already holds.
  *
- * Every run in a family is a trial: the more configurations tried, the more
- * likely the best one looks good by luck. The Lab shows this count before
- * you run, so each extra trial is a conscious choice.
+ * Every configuration tried in a family is a trial (a run, a sweep point, a
+ * walk-forward parameter set): the more of them, the more likely the best one
+ * looks good by luck. The Lab shows this count before you run, so each extra
+ * trial is a conscious choice.
  * @summary Get Trials
  */
 export function useGetTrials<TData = Awaited<ReturnType<typeof getTrials>>, TError = ProblemDetail>(
@@ -2254,11 +2258,12 @@ export function useGetTrials<TData = Awaited<ReturnType<typeof getTrials>>, TErr
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getTrials>>, TError> }
 /**
- * How many runs a research family already holds.
+ * How many configurations a research family already holds.
  *
- * Every run in a family is a trial: the more configurations tried, the more
- * likely the best one looks good by luck. The Lab shows this count before
- * you run, so each extra trial is a conscious choice.
+ * Every configuration tried in a family is a trial (a run, a sweep point, a
+ * walk-forward parameter set): the more of them, the more likely the best one
+ * looks good by luck. The Lab shows this count before you run, so each extra
+ * trial is a conscious choice.
  * @summary Get Trials
  */
 export function useGetTrials<TData = Awaited<ReturnType<typeof getTrials>>, TError = ProblemDetail>(

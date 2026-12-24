@@ -9,8 +9,10 @@ from shadowdesk.core.config import EngineName, OverlaySpec, SleeveSpec
 from shadowdesk.core.types import FillTiming
 from shadowdesk.data.schema import PriceBasis
 from shadowdesk.engines.parity import ParityStatus, parity_for
+from shadowdesk.jobs.models import JobState
 from shadowdesk.runs.models import RunRecord
 from shadowdesk.strategies.sdk import Family, Reference
+from shadowdesk.validation.models import TrialContext
 
 
 class EngineParity(BaseModel):
@@ -123,12 +125,13 @@ class RunSummary(BaseModel):
     cagr: float | None
     sharpe: float | None
     max_drawdown: float | None
-    trial_count: int
+    trial_count: int = Field(description="The family's trials when the run was made.")
+    trials: TrialContext = Field(description="The family's trials and the run's DSR, as of now.")
     research_family: str
     warnings: int
 
     @classmethod
-    def of(cls, record: RunRecord) -> RunSummary:
+    def of(cls, record: RunRecord, trials: TrialContext) -> RunSummary:
         m = record.metrics
         return cls(
             run_id=record.run_id,
@@ -152,6 +155,7 @@ class RunSummary(BaseModel):
             sharpe=m.sharpe,
             max_drawdown=m.max_drawdown,
             trial_count=record.assumptions.trial_count,
+            trials=trials,
             research_family=record.assumptions.research_family,
             warnings=len(record.warnings),
         )
@@ -177,6 +181,7 @@ class RunDetail(RunRecord):
     data_changed: bool = Field(
         description="The stored data differ from the run's snapshot: a re-run would differ."
     )
+    trials: TrialContext = Field(description="The family's trials and the run's DSR, as of now.")
 
 
 class RunPage(BaseModel):
@@ -335,6 +340,7 @@ class CompareRun(BaseModel):
     first_session: dt.date
     last_session: dt.date
     assumptions: dict[str, Any]
+    trials: TrialContext
 
 
 class MetricRow(BaseModel):
@@ -384,11 +390,38 @@ class RunDefaults(BaseModel):
 
 
 class TrialsOut(BaseModel):
-    """Trial registry of one research family."""
+    """Trial registry of one research family.
+
+    A trial is one configuration tried: a run, a sweep point or a walk-forward
+    parameter set.
+    """
 
     family: str
-    trial_count: int = Field(description="Runs already stored in this family.")
+    trial_count: int = Field(description="Configurations already tried in this family.")
     next_trial: int = Field(description="Trial number the next run in this family will get.")
+    sharpe_std: float | None = Field(
+        description="Standard deviation of the trials' Sharpe ratios, annualised "
+        "(null below two Sharpes)."
+    )
+    expected_max_sharpe: float | None = Field(
+        description="Best annualised Sharpe expected by luck alone among this many trials."
+    )
+
+
+class StudyAccepted(BaseModel):
+    """A queued study: follow the job, then read the study."""
+
+    study_id: str
+    job_id: str
+    state: JobState
+
+
+class UnlockRequest(BaseModel):
+    """Why the vault is being opened; the reason is logged for good."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    reason: str = Field(min_length=10, max_length=500)
 
 
 class PresetOut(BaseModel):

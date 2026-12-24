@@ -8,6 +8,7 @@ import type { CostDefaults } from './costDefaults';
 import type { FeatureFlags } from './featureFlags';
 import type { ScheduleSettings } from './scheduleSettings';
 import type { SettingsResponseSources } from './settingsResponseSources';
+import type { VaultSettings } from './vaultSettings';
 
 /**
  * Effective settings and where each value comes from.
@@ -19,4 +20,5 @@ export interface SettingsResponse {
   schedule: ScheduleSettings;
   /** Origin of each value, keyed 'section.field'. */
   sources: SettingsResponseSources;
+  vault: VaultSettings;
 }

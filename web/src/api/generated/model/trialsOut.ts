@@ -7,11 +7,18 @@
 
 /**
  * Trial registry of one research family.
+ *
+ * A trial is one configuration tried: a run, a sweep point or a walk-forward
+ * parameter set.
  */
 export interface TrialsOut {
+  /** Best annualised Sharpe expected by luck alone among this many trials. */
+  expected_max_sharpe: number | null;
   family: string;
   /** Trial number the next run in this family will get. */
   next_trial: number;
-  /** Runs already stored in this family. */
+  /** Standard deviation of the trials' Sharpe ratios, annualised (null below two Sharpes). */
+  sharpe_std: number | null;
+  /** Configurations already tried in this family. */
   trial_count: number;
 }

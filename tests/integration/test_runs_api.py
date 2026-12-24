@@ -409,6 +409,8 @@ def test_defaults_trials_overlays_and_sort(client: TestClient) -> None:
         "family": family,
         "trial_count": 0,
         "next_trial": 1,
+        "sharpe_std": None,
+        "expected_max_sharpe": None,
     }
     hold = start_run(client, strategy="buy_and_hold")
     sma = start_run(client)

@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CompareRunAssumptions } from './compareRunAssumptions';
+import type { TrialContext } from './trialContext';
 
 export interface CompareRun {
   assumptions: CompareRunAssumptions;
@@ -13,4 +14,5 @@ export interface CompareRun {
   last_session: string;
   run_id: string;
   strategy: string;
+  trials: TrialContext;
 }
