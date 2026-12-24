@@ -17,7 +17,7 @@ from shadowdesk.core.execution import ExecutionConfig
 from shadowdesk.data.schema import PriceBasis
 from shadowdesk.data.symbols import normalize_symbol
 
-EngineName = Literal["reference"]
+EngineName = Literal["reference", "backtrader", "nautilus"]
 
 #: Fields added later, with the default that means "not used" (see ``config_hash``).
 _LATER_FIELDS: dict[tuple[str, ...], Any] = {

@@ -44,6 +44,12 @@ from shadowdesk.api.schemas.runs import (
 from shadowdesk.core.config import RunConfig
 from shadowdesk.core.execution import ExecutionConfig
 from shadowdesk.data.symbols import InvalidSymbolError, normalize_symbol
+from shadowdesk.engines.registry import (
+    EngineInfo,
+    engine_limits,
+    is_installed,
+    list_engines,
+)
 from shadowdesk.jobs.handlers import BACKTEST, LANES
 from shadowdesk.runs.models import RunRecord
 from shadowdesk.runs.service import RunSetupError
@@ -152,6 +158,17 @@ def list_runs(
     )
 
 
+def _engine_option(info: EngineInfo) -> EngineOption:
+    available = is_installed(info.name)
+    return EngineOption(
+        name=info.name,
+        label=info.label,
+        available=available,
+        note=None if available else "Not installed: run just setup",
+        limits=engine_limits(info.name),
+    )
+
+
 @router.get("/defaults", operation_id="getRunDefaults")
 def get_run_defaults(service: RunServiceDep) -> RunDefaults:
     """Execution schema and configured defaults, capital, benchmark and engines (Lab form)."""
@@ -160,21 +177,7 @@ def get_run_defaults(service: RunServiceDep) -> RunDefaults:
         execution=service.default_execution().model_dump(mode="json"),
         initial_capital=RunRequest.model_fields["initial_capital"].default,
         benchmark=RunRequest.model_fields["benchmark"].default,
-        engines=[
-            EngineOption(name="reference", label="Reference", available=True),
-            EngineOption(
-                name="backtrader",
-                label="Backtrader",
-                available=False,
-                note="Not available yet",
-            ),
-            EngineOption(
-                name="nautilus",
-                label="NautilusTrader",
-                available=False,
-                note="Not available yet",
-            ),
-        ],
+        engines=[_engine_option(e) for e in list_engines()],
     )
 
 

@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 
 from _support.api import API, wait_for_job
 from _support.paper_api import CONFIG, FIRST, LAST, promote, promote_and_run
+from shadowdesk.core.config import RunConfig
+from shadowdesk.paper.store import InvalidPaperAccountError, validate_paper_config
 
 
 def test_promote_with_past_inception_queues_a_backfill(paper_client: TestClient) -> None:
@@ -65,6 +67,40 @@ def test_adjusted_run_is_promoted_on_the_raw_basis_when_asked(
     # The stored run itself is untouched.
     run = paper_client.get(f"{API}/runs/{run_id}").json()
     assert run["config"]["price_basis"] == "adjusted"
+
+
+def test_a_backtrader_run_is_promoted_to_a_reference_account(paper_client: TestClient) -> None:
+    body = {**CONFIG, "price_basis": "adjusted", "engine": "backtrader"}
+    r = paper_client.post(f"{API}/runs", json=body)
+    assert r.status_code == 202, r.text
+    run_id = wait_for_job(paper_client, r.json()["job_id"])["result"]["run_id"]
+    account = promote(
+        paper_client,
+        config=None,
+        run_id=run_id,
+        price_basis="raw_with_actions",
+        inception_date=LAST.isoformat(),
+    )["account"]
+    assert account["config"]["engine"] == account["assumptions"]["engine"] == "reference"
+    assert paper_client.get(f"{API}/runs/{run_id}").json()["config"]["engine"] == "backtrader"
+
+
+def test_a_config_naming_another_engine_is_a_422(paper_client: TestClient) -> None:
+    body = {
+        "name": "x",
+        "inception_date": FIRST.isoformat(),
+        "config": {**CONFIG, "engine": "backtrader"},
+    }
+    r = paper_client.post(f"{API}/paper-accounts", json=body)
+    assert r.status_code == 422, r.text
+    assert r.json()["errors"][0]["loc"] == ["body", "engine"]
+    assert paper_client.get(f"{API}/paper-accounts").json() == []
+
+
+def test_the_paper_store_refuses_another_engine() -> None:
+    config = RunConfig.model_validate({**CONFIG, "engine": "nautilus"})
+    with pytest.raises(InvalidPaperAccountError, match="reference engine"):
+        validate_paper_config(config, "XNYS")
 
 
 def test_basis_override_with_a_config_is_a_422(paper_client: TestClient) -> None:

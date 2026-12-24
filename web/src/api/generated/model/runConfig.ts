@@ -7,6 +7,7 @@
 import type { ExecutionConfig } from './executionConfig';
 import type { OverlaySpec } from './overlaySpec';
 import type { PriceBasis } from './priceBasis';
+import type { RunConfigEngine } from './runConfigEngine';
 import type { RunConfigParams } from './runConfigParams';
 import type { SleeveSpec } from './sleeveSpec';
 
@@ -17,7 +18,7 @@ export interface RunConfig {
   acknowledged_quality_errors?: string[];
   benchmark?: string | null;
   end: string;
-  engine?: 'reference';
+  engine?: RunConfigEngine;
   execution?: ExecutionConfig;
   /**
      * @maximum 1000000000000

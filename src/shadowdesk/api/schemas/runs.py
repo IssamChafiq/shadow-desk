@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from shadowdesk.core.config import OverlaySpec, SleeveSpec
+from shadowdesk.core.config import EngineName, OverlaySpec, SleeveSpec
 from shadowdesk.core.types import FillTiming
 from shadowdesk.data.schema import PriceBasis
 from shadowdesk.runs.models import RunRecord
@@ -82,12 +82,14 @@ class RunRequest(BaseModel):
     acknowledged_quality_errors: list[str] = Field(default_factory=list)
     overlays: list[OverlaySpec] = Field(default_factory=list)
     sleeves: list[SleeveSpec] | None = None
+    engine: EngineName = "reference"
 
 
 class RunSummary(BaseModel):
     run_id: str
     created_at: dt.datetime
     strategy: str
+    engine: str
     sleeves: list[str] = Field(default_factory=list, description="Sleeve strategies of a stack.")
     overlays: list[str] = Field(default_factory=list)
     universe: str | None
@@ -113,6 +115,7 @@ class RunSummary(BaseModel):
             run_id=record.run_id,
             created_at=record.created_at,
             strategy=record.config.strategy,
+            engine=record.assumptions.engine,
             sleeves=[s.strategy for s in record.config.sleeves or []],
             overlays=[o.id for o in record.config.overlays],
             universe=(
@@ -173,7 +176,7 @@ class EquitySeries(BaseModel):
     gross_exposure: list[float] = Field(description="Sum of |position value| / equity.")
     net_exposure: list[float] = Field(description="Sum of position value / equity.")
     benchmark_equity: list[float | None] = Field(
-        description="Buy-and-hold benchmark through the same engine and costs (null if none)."
+        description="Buy-and-hold benchmark on the reference engine, same costs (null if none)."
     )
 
 
@@ -342,6 +345,9 @@ class EngineOption(BaseModel):
     label: str
     available: bool
     note: str | None = None
+    limits: list[str] = Field(
+        default_factory=list, description="Settings the engine cannot run, in short."
+    )
 
 
 class RunDefaults(BaseModel):

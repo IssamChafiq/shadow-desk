@@ -8,6 +8,8 @@
 export interface EngineOption {
   available: boolean;
   label: string;
+  /** Settings the engine cannot run, in short. */
+  limits?: string[];
   name: string;
   note?: string | null;
 }

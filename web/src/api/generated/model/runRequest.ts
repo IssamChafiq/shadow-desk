@@ -7,6 +7,7 @@
 import type { ExecutionOverrides } from './executionOverrides';
 import type { OverlaySpec } from './overlaySpec';
 import type { PriceBasis } from './priceBasis';
+import type { RunRequestEngine } from './runRequestEngine';
 import type { RunRequestParams } from './runRequestParams';
 import type { SleeveSpec } from './sleeveSpec';
 
@@ -20,6 +21,7 @@ export interface RunRequest {
   acknowledged_quality_errors?: string[];
   benchmark?: string | null;
   end: string;
+  engine?: RunRequestEngine;
   execution?: ExecutionOverrides | null;
   initial_capital?: number;
   overlays?: OverlaySpec[];

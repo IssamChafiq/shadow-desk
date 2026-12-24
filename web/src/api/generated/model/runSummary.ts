@@ -10,6 +10,7 @@ import type { PriceBasis } from './priceBasis';
 export interface RunSummary {
   cagr: number | null;
   created_at: string;
+  engine: string;
   fill_timing: FillTiming;
   final_equity: number;
   first_session: string;

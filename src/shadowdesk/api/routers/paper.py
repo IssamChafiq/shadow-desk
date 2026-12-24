@@ -61,6 +61,8 @@ def _source_config(services: Services, body: PaperAccountCreate) -> tuple[RunCon
     if (body.run_id is None) == (body.config is None):
         raise _invalid("run_id", "give exactly one of run_id and config")
     if body.config is not None:
+        if body.config.engine != "reference":
+            raise _invalid("engine", "paper accounts run on the reference engine only")
         if body.price_basis is not None:
             raise _invalid("price_basis", "price_basis applies to run_id only; set it in config")
         return build_config(body.config, services.runs), None
@@ -69,6 +71,8 @@ def _source_config(services: Services, body: PaperAccountCreate) -> tuple[RunCon
         config = services.runs.store.load(run_id).config
     except RunNotFoundError as exc:
         raise _invalid("run_id", f"unknown run {run_id}") from exc
+    # Paper sessions step the reference engine, whichever engine produced the run.
+    config = config.model_copy(update={"engine": "reference"})
     if body.price_basis is not None:
         config = config.model_copy(update={"price_basis": PriceBasis(body.price_basis)})
     return config, run_id

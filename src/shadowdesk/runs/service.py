@@ -9,8 +9,8 @@ Steps of a run:
    recorded on the run, never silent.
 3. Load raw bars and actions up to the end date, with enough earlier sessions
    for the strategy's warm-up, and build the point-in-time panel.
-4. Run the engine, then the buy-and-hold benchmark through the same engine,
-   costs and price basis.
+4. Run the engine the config names, then the buy-and-hold benchmark on the
+   reference engine with the same costs and price basis.
 5. Compute metrics, count the trial, hash the data snapshot, store everything.
 """
 
@@ -57,6 +57,12 @@ from shadowdesk.data.service import DataService
 from shadowdesk.data.symbols import normalize_symbol
 from shadowdesk.engines.base import EngineRequest, RunResult, RunStoppedError
 from shadowdesk.engines.reference import ReferenceEngine
+from shadowdesk.engines.registry import (
+    get_engine,
+    is_installed,
+    list_engines,
+    unsupported_reason,
+)
 from shadowdesk.jobs.models import EventLevel, JobCancelledError, ProgressSink
 from shadowdesk.runs.models import (
     BenchmarkResult,
@@ -281,6 +287,15 @@ class RunService:
         ]
         return setups, config.model_copy(update={"overlays": resolved, "execution": execution})
 
+    def _check_engine(self, config: RunConfig) -> None:
+        """Refuse an engine that is absent or cannot express the settings, before any work."""
+        if not is_installed(config.engine):
+            label = next(e.label for e in list_engines() if e.name == config.engine)
+            raise RunSetupError("engine", f"{label} is not installed: run just setup")
+        reason = unsupported_reason(config.engine, config.price_basis, config.execution)
+        if reason is not None:
+            raise RunSetupError("engine", reason)
+
     def prepare(self, config: RunConfig, *, screen_data: bool = True) -> PreparedRun:
         """Validate a config against the registry and the stored data; fast, no engine.
 
@@ -288,6 +303,7 @@ class RunService:
         paper account must hold the same symbols every day, so a symbol whose data
         are late makes the session wait instead of silently leaving the account.
         """
+        self._check_engine(config)
         overlays, config = self._overlays(config)
         if config.sleeves:
             return self._prepare_stack(config, overlays, screen_data)
@@ -497,7 +513,7 @@ class RunService:
         self._coverage_warnings(panel, start_index, warnings)
 
         capital = to_cents(config.initial_capital)
-        result = ReferenceEngine().run(
+        result = get_engine(config.engine).run(
             EngineRequest(
                 panel=panel,
                 strategy=prepared.strategy,

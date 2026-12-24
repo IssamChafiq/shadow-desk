@@ -13,6 +13,8 @@ from fastapi.testclient import TestClient
 from _support.api import wait_for_job
 from _support.market import Clock, FakeProvider, make_actions, make_bars, utc
 from shadowdesk.api.main import create_app
+from shadowdesk.engines import registry
+from shadowdesk.engines.registry import is_installed
 from shadowdesk.settings import get_settings
 
 D = dt.date
@@ -374,11 +376,13 @@ def test_defaults_trials_overlays_and_sort(client: TestClient) -> None:
     assert d["execution"]["commission_bps"] == 5.0
     assert d["execution_schema"]["properties"]["commission_bps"]["title"] == "Commission (bps)"
     assert d["initial_capital"] == 100_000 and d["benchmark"] == "SPY"
-    assert [(e["name"], e["available"]) for e in d["engines"]] == [
-        ("reference", True),
-        ("backtrader", False),
-        ("nautilus", False),
+    assert [(e["name"], e["label"], e["available"]) for e in d["engines"]] == [
+        ("reference", "Reference", True),
+        ("backtrader", "Backtrader", True),
+        ("nautilus", "NautilusTrader", is_installed("nautilus")),
     ]
+    limits = ["Adjusted prices only", "Whole shares only"]
+    assert [e["limits"] for e in d["engines"]] == [[], limits, limits]
     overlays = client.get(f"{API}/overlays").json()
     assert [o["stage"] for o in overlays] == ["sleeve"] * 2 + ["combine"] + ["portfolio"] * 3
     vt = next(o for o in overlays if o["id"] == "vol_target")
@@ -482,3 +486,64 @@ def test_a_stack_run_end_to_end(client: TestClient) -> None:
     assert client.get(f"{API}/runs", params={"uses": "sma_cross"}).json()["total"] == 3
     summary = used["items"][0]
     assert summary["overlays"] == ["regime_gate", "ensemble", "vol_target", "position_caps"]
+
+
+NAUTILUS = pytest.param(
+    "nautilus",
+    marks=pytest.mark.skipif(not is_installed("nautilus"), reason="optional extra not installed"),
+)
+
+
+@pytest.mark.parametrize("engine", ["backtrader", NAUTILUS])
+def test_a_run_on_another_engine_matches_the_reference(client: TestClient, engine: str) -> None:
+    reference = start_run(client)
+    other = start_run(client, engine=engine)
+    a = client.get(f"{API}/runs/{reference}").json()
+    b = client.get(f"{API}/runs/{other}").json()
+    assert b["config"]["engine"] == b["assumptions"]["engine"] == engine
+    assert b["final_equity"] == pytest.approx(a["final_equity"], rel=0.001)
+    assert b["benchmark"] == a["benchmark"]  # always on the reference engine
+    assert b["config_hash"] != a["config_hash"]
+    listed = {r["run_id"]: r for r in client.get(f"{API}/runs").json()["items"]}
+    assert (listed[reference]["engine"], listed[other]["engine"]) == ("reference", engine)
+    compared = client.post(f"{API}/runs/compare", json={"run_ids": [reference, other]}).json()
+    assert f"engine differs: reference vs {engine}" in compared["differences"]
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        ({"price_basis": "raw_with_actions"}, "adjusted prices only"),
+        ({"execution": {"fractional_shares": True}}, "whole shares only"),
+    ],
+)
+@pytest.mark.parametrize("engine", ["backtrader", NAUTILUS])
+def test_settings_an_engine_cannot_run_are_refused(
+    client: TestClient, engine: str, body: dict[str, Any], message: str
+) -> None:
+    payload = {"strategy": "sma_cross", "symbols": ["FAKEA"], "engine": engine} | PERIOD | body
+    r = client.post(f"{API}/runs", json=payload)
+    assert r.status_code == 422, r.text
+    assert r.json()["errors"][0]["loc"] == ["body", "engine"]
+    assert message in r.json()["errors"][0]["msg"]
+
+
+def test_a_missing_engine_is_listed_and_refused(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    find_spec = registry.find_spec
+    monkeypatch.setattr(
+        registry,
+        "find_spec",
+        lambda name: None if name == "nautilus_trader" else find_spec(name),
+    )
+    engines = client.get(f"{API}/runs/defaults").json()["engines"]
+    nautilus = next(e for e in engines if e["name"] == "nautilus")
+    assert not nautilus["available"] and nautilus["note"] == "Not installed: run just setup"
+    stack = {"strategy": "stack", "sleeves": [{"strategy": "sma_cross", "symbols": ["FAKEA"]}]}
+    for body in ({"strategy": "sma_cross", "symbols": ["FAKEA"]}, stack):
+        r = client.post(f"{API}/runs", json=body | PERIOD | {"engine": "nautilus"})
+        assert r.status_code == 422, r.text
+        error = r.json()["errors"][0]
+        assert error["loc"] == ["body", "engine"]
+        assert error["msg"] == "NautilusTrader is not installed: run just setup"

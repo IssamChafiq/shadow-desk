@@ -980,6 +980,14 @@
             "title": "Label",
             "type": "string"
           },
+          "limits": {
+            "description": "Settings the engine cannot run, in short.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Limits",
+            "type": "array"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -1127,7 +1135,7 @@
         "description": "The run's daily book, column by column (one value per session).",
         "properties": {
           "benchmark_equity": {
-            "description": "Buy-and-hold benchmark through the same engine and costs (null if none).",
+            "description": "Buy-and-hold benchmark on the reference engine, same costs (null if none).",
             "items": {
               "anyOf": [
                 {
@@ -4117,8 +4125,12 @@
             "type": "string"
           },
           "engine": {
-            "const": "reference",
             "default": "reference",
+            "enum": [
+              "reference",
+              "backtrader",
+              "nautilus"
+            ],
             "title": "Engine",
             "type": "string"
           },
@@ -4483,6 +4495,16 @@
             "title": "End",
             "type": "string"
           },
+          "engine": {
+            "default": "reference",
+            "enum": [
+              "reference",
+              "backtrader",
+              "nautilus"
+            ],
+            "title": "Engine",
+            "type": "string"
+          },
           "execution": {
             "anyOf": [
               {
@@ -4621,6 +4643,10 @@
             "title": "Created At",
             "type": "string"
           },
+          "engine": {
+            "title": "Engine",
+            "type": "string"
+          },
           "fill_timing": {
             "$ref": "#/components/schemas/FillTiming"
           },
@@ -4733,6 +4759,7 @@
           "run_id",
           "created_at",
           "strategy",
+          "engine",
           "universe",
           "symbols",
           "first_session",

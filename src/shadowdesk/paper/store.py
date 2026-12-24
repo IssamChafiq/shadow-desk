@@ -128,7 +128,14 @@ def validate_paper_config(config: RunConfig, calendar: str) -> None:
     rewritten by every later dividend and exists for backtests only. An
     account also trades on exactly one exchange calendar, so its "one session
     per day" is unambiguous (explicit symbols must all belong to it).
+
+    Sessions step the reference engine only, so a config naming another engine
+    would record results under an engine that never ran.
     """
+    if config.engine != "reference":
+        raise InvalidPaperAccountError(
+            f"paper accounts run on the reference engine, not {config.engine}"
+        )
     if config.price_basis is not PriceBasis.RAW_WITH_ACTIONS:
         raise InvalidPaperAccountError(
             f"paper accounts use price basis raw_with_actions, not {config.price_basis.value}"

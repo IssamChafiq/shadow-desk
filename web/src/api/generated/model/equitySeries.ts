@@ -9,7 +9,7 @@
  * The run's daily book, column by column (one value per session).
  */
 export interface EquitySeries {
-  /** Buy-and-hold benchmark through the same engine and costs (null if none). */
+  /** Buy-and-hold benchmark on the reference engine, same costs (null if none). */
   benchmark_equity: (number | null)[];
   cash: number[];
   equity: number[];
