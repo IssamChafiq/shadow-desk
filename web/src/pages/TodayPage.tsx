@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useActiveJob } from '@/features/data/useActiveJob'
 import { JobCard } from '@/features/jobs/JobCard'
 import { useRecentJobs } from '@/features/jobs/useRecentJobs'
+import { Activity } from '@/features/today/Activity'
 import { LeaderboardCards } from '@/features/today/LeaderboardCards'
 import { StatusBanner } from '@/features/today/StatusBanner'
 import { mapProblem } from '@/lib/schemaForm/problems'
@@ -77,7 +78,10 @@ export function TodayPage() {
             <StatusBanner accounts={accounts} busy={busy} onRetry={(id) => run.mutate({ data: { accounts: [id] } })} />
             {/* Results never show without their assumptions, which only the accounts list carries. */}
             {details ? (
-              <LeaderboardCards accounts={accounts} details={details} />
+              <>
+                <LeaderboardCards accounts={accounts} details={details} />
+                <Activity accounts={accounts} />
+              </>
             ) : list.isError || list.data ? (
               <p role="alert" className="text-sm text-destructive">
                 The leaderboard could not be loaded. Reload this page to try again.
