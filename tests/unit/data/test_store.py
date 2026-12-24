@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 from pathlib import Path
 
 import polars as pl
 import pytest
 
 from _support.market import make_actions, make_bars, utc
+from shadowdesk.data import store as store_module
 from shadowdesk.data.schema import BAR_SCHEMA, PriceBasis, conform
 from shadowdesk.data.store import MarketDataStore
 from shadowdesk.data.symbols import InvalidSymbolError
@@ -130,3 +132,39 @@ def test_snapshot_hash(store: MarketDataStore) -> None:
     store.write_bars("fakeprov", "FAKEA", stored(make_bars(D(2024, 1, 2), D(2024, 2, 29))))
     assert h == store.snapshot_hash(["FAKEA", "FAKEB"], D(2024, 1, 2), D(2024, 1, 15))
     assert h != store.snapshot_hash(["FAKEA", "FAKEB", "FAKEC"], D(2024, 1, 2), D(2024, 1, 15))
+
+
+def test_atomic_write_waits_out_a_short_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = os.replace
+    calls = [0]
+
+    def locked_twice(src: Path, dst: Path) -> None:
+        calls[0] += 1
+        if calls[0] <= 2:
+            raise PermissionError(13, "locked")
+        real(src, dst)
+
+    monkeypatch.setattr(store_module, "_REPLACE_WAIT_SECONDS", 0)
+    monkeypatch.setattr(os, "replace", locked_twice)
+    target = tmp_path / "report.json"
+    store_module.atomic_write_text("new", target)
+    assert target.read_text(encoding="utf-8") == "new"
+    assert calls[0] == 3
+
+
+def test_atomic_write_raises_on_a_lasting_lock_and_keeps_the_old_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def locked(src: Path, dst: Path) -> None:
+        raise PermissionError(13, "locked")
+
+    target = tmp_path / "report.json"
+    target.write_text("old", encoding="utf-8")
+    monkeypatch.setattr(store_module, "_REPLACE_WAIT_SECONDS", 0)
+    monkeypatch.setattr(os, "replace", locked)
+    with pytest.raises(PermissionError):
+        store_module.atomic_write_text("new", target)
+    assert target.read_text(encoding="utf-8") == "old"
+    assert list(tmp_path.iterdir()) == [target]

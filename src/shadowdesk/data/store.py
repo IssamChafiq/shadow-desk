@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import os
+import time
 import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -35,6 +36,9 @@ from shadowdesk.data.schema import (
 from shadowdesk.data.symbols import normalize_symbol
 
 _HIVE_TYPES = "{'provider': 'VARCHAR', 'symbol': 'VARCHAR'}"
+
+_REPLACE_ATTEMPTS = 20
+_REPLACE_WAIT_SECONDS = 0.05
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,12 +63,28 @@ class BarsResult:
     notes: list[AdjustmentNote] = field(default_factory=list)
 
 
+def _replace(tmp: Path, path: Path) -> None:
+    """Rename ``tmp`` over ``path``, waiting out a short lock on the target.
+
+    Windows refuses the rename while another thread or process reads or replaces the
+    same file. That clears in milliseconds, so retry for about a second, then raise.
+    """
+    for attempt in range(1, _REPLACE_ATTEMPTS + 1):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == _REPLACE_ATTEMPTS:
+                raise
+            time.sleep(_REPLACE_WAIT_SECONDS)
+
+
 def _atomic_write_parquet(df: pl.DataFrame, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         df.write_parquet(tmp, compression="zstd", statistics=True)
-        os.replace(tmp, path)
+        _replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -74,7 +94,7 @@ def atomic_write_text(text: str, path: Path) -> None:
     tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         tmp.write_text(text, encoding="utf-8", newline="\n")
-        os.replace(tmp, path)
+        _replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
 
