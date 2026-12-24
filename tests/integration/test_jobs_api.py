@@ -72,6 +72,27 @@ def test_stream_replays_and_ends_on_the_final_state(client: TestClient) -> None:
     assert read_sse(client, f"{API}/jobs/{job.id}/events?after={ids[-1]}") == []
 
 
+def test_stream_sends_the_final_state_of_a_job_that_ends_between_two_reads(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    queue = _queue(client)
+    job = queue.submit("steps", "Held", {"hold": True}, Lane.COMPUTE)
+    read_events = queue.events_since
+
+    def finish_after_an_empty_read(job_id: str, after: int) -> Any:
+        events = read_events(job_id, after)
+        if not events and not release.is_set():
+            release.set()
+            wait_for_job(client, job_id)
+        return events
+
+    monkeypatch.setattr(queue, "events_since", finish_after_an_empty_read)
+    events = read_sse(client, f"{API}/jobs/{job.id}/events")
+
+    assert events[-1].data["message"] == "Done"
+    assert events[-1].data["state"] == "succeeded"
+
+
 def test_stream_follows_a_running_job_live(client: TestClient) -> None:
     job = _queue(client).submit("steps", "Held", {"hold": True}, Lane.COMPUTE)
     threading.Timer(0.5, release.set).start()

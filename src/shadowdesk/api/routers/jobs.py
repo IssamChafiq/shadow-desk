@@ -83,6 +83,9 @@ async def stream_job_events(
         cursor = max(cursor, int(last_event_id))
     last_sent = time.monotonic()
     while True:
+        # Read before the events: a job that ends between the two reads is then
+        # seen as still running, and its final events go out on the next pass.
+        state = await run_in_threadpool(jobs.state, job_id)
         events = await run_in_threadpool(jobs.events_since, job_id, cursor)
         for event in events:
             cursor = event.id
@@ -92,7 +95,6 @@ async def stream_job_events(
                 return
         if events:
             continue
-        state = await run_in_threadpool(jobs.state, job_id)
         if state is None or state in TERMINAL:
             return  # finished before this stream's cursor: nothing more will come
         if await request.is_disconnected():
