@@ -45,6 +45,7 @@ let points: EquityPointOut[]
 const answer = async (input: RequestInfo | URL) => {
   const url = String(input)
   if (url.endsWith('/equity')) return json({ points, assumptions })
+  if (url.startsWith('/api/v1/sessions/')) return json({ date: url.slice(-10), accounts: [] })
   if (url.startsWith('/api/v1/paper-accounts')) return json(accounts)
   if (url.startsWith('/api/v1/jobs')) return json([])
   return json({ title: 'Not Found', status: 404 }, 404)
@@ -117,6 +118,16 @@ describe('Journal page', () => {
     expect(previous()).toBeDisabled()
     await user.click(next())
     await waitFor(() => expect(router.state.location.search).toBe('?account=pa-1&date=2024-03-27'))
+  })
+
+  it('opens the session panel once a session is picked', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await chart('Fake trend')
+    expect(screen.queryByRole('region', { name: /^Session / })).not.toBeInTheDocument()
+    await user.click(previous())
+    expect(await screen.findByRole('region', { name: 'Session 2024-03-28' })).toBeInTheDocument()
+    expect(fetch).toHaveBeenCalledWith('/api/v1/sessions/2024-03-28', expect.anything())
   })
 
   it('shows a loading state', async () => {

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { SessionPanel } from '@/features/journal/SessionPanel'
 import { AssumptionsStrip } from '@/features/runs/AssumptionsStrip'
 import { formatSession, formatSignedMoney, formatSignedPercent } from '@/lib/format'
 
@@ -69,6 +70,7 @@ function AccountCalendar({ account, date, onSelect }: AccountCalendarProps) {
         Daily P&amp;L in account currency, on a colour scale centred on zero. Dashed outline: backfilled (computed after the fact),{' '}
         {backfilled} of {points.length} sessions.
       </p>
+      {selected && <SessionPanel accountId={account.id} date={selected.session} />}
     </div>
   )
 }

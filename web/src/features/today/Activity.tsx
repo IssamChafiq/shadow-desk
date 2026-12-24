@@ -1,12 +1,8 @@
 import type { ReactNode } from 'react'
 
-import type { JournalEntryView, TodayAccount } from '@/api/generated/model'
-import { formatMoney, formatNumber, formatPercent, formatSession } from '@/lib/format'
-
-interface Row {
-  head: string
-  text: string
-}
+import type { TodayAccount } from '@/api/generated/model'
+import { fillRows, orderRows, type Row } from '@/features/today/rows'
+import { formatSession } from '@/lib/format'
 
 interface SectionProps {
   title: string
@@ -45,22 +41,6 @@ function Section({ title, accounts, rows, empty }: SectionProps) {
       {body}
     </section>
   )
-}
-
-const SIDE = { buy: 'Buy', sell: 'Sell' } as const
-
-function fillRows(entry: JournalEntryView | null | undefined): Row[] {
-  return (entry?.fills ?? []).map((fill) => ({
-    head: `${SIDE[fill.side]} ${formatNumber(fill.quantity, 4)} ${fill.symbol} at ${formatMoney(fill.fill_price)} · commission ${formatMoney(fill.commission)} · slippage ${formatMoney(fill.slippage_cost)}`,
-    text: fill.reason,
-  }))
-}
-
-function orderRows(entry: JournalEntryView | null | undefined): Row[] {
-  return (entry?.orders ?? []).map((order) => ({
-    head: `${SIDE[order.side]} ${order.symbol} · target weight ${formatPercent(order.target_weight)} · estimated quantity ${formatNumber(order.est_quantity, 4)}`,
-    text: order.reason,
-  }))
 }
 
 /** Fills, queued orders and notable events of each account's latest journaled session. */
