@@ -39,12 +39,32 @@ const point = (session: string, daily_pnl: number, backfilled = false): EquityPo
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
+/** A page of FAKE ledger entries; the memo carries the account and the entry number. */
+const ledgerPage = (url: string) => {
+  const [, id, query] = /paper-accounts\/([^/]+)\/ledger\?(.*)$/.exec(url)!
+  const params = new URLSearchParams(query)
+  const offset = Number(params.get('offset'))
+  const count = Math.max(0, Math.min(Number(params.get('limit')), ledgerTotal - offset))
+  const entries = Array.from({ length: count }, (_, i) => ({
+    entry_id: offset + i + 1,
+    session: '2024-03-27',
+    memo: `${id} buy FAKE ${offset + i + 1}`,
+    postings: [
+      { account: 'positions:FAKE', debit: 100, credit: 0 },
+      { account: 'cash', debit: 0, credit: 100 },
+    ],
+  }))
+  return { total: ledgerTotal, entries }
+}
+
+let ledgerTotal: number
 let accounts: PaperAccountOut[]
 let points: EquityPointOut[]
 
 const answer = async (input: RequestInfo | URL) => {
   const url = String(input)
   if (url.endsWith('/equity')) return json({ points, assumptions })
+  if (url.includes('/ledger?')) return json(ledgerPage(url))
   if (url.startsWith('/api/v1/sessions/')) return json({ date: url.slice(-10), accounts: [] })
   if (url.startsWith('/api/v1/paper-accounts')) return json(accounts)
   if (url.startsWith('/api/v1/jobs')) return json([])
@@ -52,6 +72,7 @@ const answer = async (input: RequestInfo | URL) => {
 }
 
 beforeEach(() => {
+  ledgerTotal = 120
   accounts = [account('pa-1', 'Fake trend'), account('pa-2', 'Fake other', 'archived')]
   points = [point('2024-03-26', 50, true), point('2024-03-27', -125.5), point('2024-03-28', 10)]
   vi.stubGlobal('fetch', vi.fn(answer))
@@ -72,6 +93,8 @@ function renderPage(path = '/journal') {
 const chart = (name: string) => screen.findByRole('img', { name: `Daily P&L of ${name}` })
 const previous = () => screen.getByRole('button', { name: 'Previous session' })
 const next = () => screen.getByRole('button', { name: 'Next session' })
+const previousPage = () => screen.getByRole('button', { name: 'Previous' })
+const nextPage = () => screen.getByRole('button', { name: 'Next' })
 
 describe('Journal page', () => {
   it('shows the first account with its assumptions and names backfilled sessions', async () => {
@@ -206,5 +229,64 @@ describe('Journal page', () => {
     points = []
     renderPage()
     expect(await screen.findByText('No recorded sessions')).toBeInTheDocument()
+  })
+
+  it('switches between the calendar and the ledger, keeping the account and date', async () => {
+    const user = userEvent.setup()
+    const router = renderPage('/journal?account=pa-1&date=2024-03-27')
+    await chart('Fake trend')
+    expect(screen.getByRole('tab', { name: 'Calendar' })).toHaveAttribute('aria-selected', 'true')
+    await user.click(screen.getByRole('tab', { name: 'Ledger' }))
+    expect(await screen.findByRole('table', { name: 'Ledger' })).toHaveTextContent('pa-1 buy FAKE 1')
+    expect(screen.getByLabelText('Assumptions')).toHaveTextContent('#3 in sma_cross:FAKE')
+    expect(screen.getByText(/^120 journal entries/)).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?account=pa-1&date=2024-03-27&tab=ledger')
+    await user.click(screen.getByRole('tab', { name: 'Calendar' }))
+    expect(await chart('Fake trend')).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?account=pa-1&date=2024-03-27')
+  })
+
+  it('pages the ledger by entry', async () => {
+    const user = userEvent.setup()
+    renderPage('/journal?tab=ledger')
+    expect(await screen.findByText('Page 1 of 3')).toBeInTheDocument()
+    expect(previousPage()).toBeDisabled()
+    await user.click(nextPage())
+    expect(await screen.findByText('pa-1 buy FAKE 51')).toBeInTheDocument()
+    await user.click(nextPage())
+    expect(await screen.findByText('pa-1 buy FAKE 101')).toBeInTheDocument()
+    expect(screen.getByText('Page 3 of 3')).toBeInTheDocument()
+    expect(nextPage()).toBeDisabled()
+    expect(fetch).toHaveBeenCalledWith('/api/v1/paper-accounts/pa-1/ledger?limit=50&offset=100', expect.anything())
+  })
+
+  it('starts the ledger at page one when the account changes', async () => {
+    const user = userEvent.setup()
+    const router = renderPage('/journal?account=pa-1&tab=ledger')
+    await screen.findByText('Page 1 of 3')
+    await user.click(nextPage())
+    await screen.findByText('pa-1 buy FAKE 51')
+    await user.click(screen.getByRole('combobox', { name: 'Account' }))
+    await user.click(await screen.findByRole('option', { name: 'Fake other (archived)' }))
+    expect(await screen.findByText('pa-2 buy FAKE 1')).toBeInTheDocument()
+    expect(screen.getByText('Page 1 of 3')).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?account=pa-2&tab=ledger')
+    expect(fetch).not.toHaveBeenCalledWith('/api/v1/paper-accounts/pa-2/ledger?limit=50&offset=50', expect.anything())
+  })
+
+  it('says why a ledger can be empty', async () => {
+    ledgerTotal = 0
+    renderPage('/journal?tab=ledger')
+    expect(await screen.findByText('No ledger lines')).toBeInTheDocument()
+    expect(screen.getByText(/opening capital deposit is not journaled.*older versions/)).toBeInTheDocument()
+  })
+
+  it.each([/\/ledger\?/, /\/equity$/])('says the ledger could not be loaded when %s fails', async (failing) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => (failing.test(String(input)) ? json({ title: 'Boom', status: 500 }, 500) : answer(input))),
+    )
+    renderPage('/journal?tab=ledger')
+    expect(await screen.findByText('The ledger could not be loaded')).toBeInTheDocument()
   })
 })

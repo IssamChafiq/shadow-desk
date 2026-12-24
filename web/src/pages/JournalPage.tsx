@@ -10,6 +10,8 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { JournalLedger } from '@/features/journal/JournalLedger'
 import { SessionPanel } from '@/features/journal/SessionPanel'
 import { AssumptionsStrip } from '@/features/runs/AssumptionsStrip'
 import { formatSession, formatSignedMoney, formatSignedPercent } from '@/lib/format'
@@ -75,7 +77,7 @@ function AccountCalendar({ account, date, onSelect }: AccountCalendarProps) {
   )
 }
 
-/** Journal: one account's daily P&L on a calendar. Account and date live in the URL. */
+/** Journal: one account's daily P&L on a calendar, and its ledger. Account, date and tab live in the URL. */
 export function JournalPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   // Archived accounts stay listed: their journal is still the record.
@@ -84,7 +86,19 @@ export function JournalPage() {
   const failed = query.isError || (query.data !== undefined && !accounts)
   const account = accounts?.find((a) => a.id === searchParams.get('account')) ?? accounts?.[0]
 
-  const selectAccount = (id: string) => setSearchParams({ account: id })
+  // The calendar is the default, so only the ledger is named in the URL.
+  const tab = searchParams.get('tab') === 'ledger' ? 'ledger' : 'calendar'
+
+  const selectAccount = (id: string) => setSearchParams(tab === 'ledger' ? { account: id, tab } : { account: id })
+  const selectTab = (value: string) =>
+    setSearchParams(
+      (params) => {
+        if (value === 'calendar') params.delete('tab')
+        else params.set('tab', value)
+        return params
+      },
+      { replace: true },
+    )
   const selectDate = (date: string) => account && setSearchParams({ account: account.id, date }, { replace: true })
 
   return (
@@ -121,7 +135,18 @@ export function JournalPage() {
               </SelectContent>
             </Select>
           </div>
-          <AccountCalendar account={account} date={searchParams.get('date')} onSelect={selectDate} />
+          <Tabs value={tab} onValueChange={selectTab}>
+            <TabsList>
+              <TabsTrigger value="calendar">Calendar</TabsTrigger>
+              <TabsTrigger value="ledger">Ledger</TabsTrigger>
+            </TabsList>
+            <TabsContent value="calendar" className="mt-4">
+              <AccountCalendar account={account} date={searchParams.get('date')} onSelect={selectDate} />
+            </TabsContent>
+            <TabsContent value="ledger" className="mt-4">
+              <JournalLedger key={account.id} account={account} />
+            </TabsContent>
+          </Tabs>
         </div>
       )}
     </>
