@@ -273,7 +273,7 @@ class StudyRow(Base):
 
 
 class VaultUnlockRow(Base):
-    """One logged unlock of the vault, the locked hold-out period."""
+    """One logged unlock of the vault. Append-only: triggers reject UPDATE and DELETE."""
 
     __tablename__ = "vault_unlocks"
 

@@ -46,7 +46,11 @@ def test_absolute_var_dir_is_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert Settings().paths.results_dir == tmp_path / "results"
 
 
-def test_the_vault_period_is_unset_by_default_and_needs_both_ends() -> None:
+def test_the_vault_period_is_unset_by_default_and_needs_both_ends(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SHADOWDESK_VAULT__START")
+    monkeypatch.delenv("SHADOWDESK_VAULT__END")
     assert Settings().vault == VaultSettings(start=None, end=None)
     day = dt.date(2025, 3, 1)
     assert VaultSettings(start=day, end=day).end == day

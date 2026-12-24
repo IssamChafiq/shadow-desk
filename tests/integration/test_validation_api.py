@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
-from _support.api import API
+from _support.api import API, VAULT_END, VAULT_START
 from _support.market import Clock, FakeProvider, make_bars, utc
 from shadowdesk.api.main import create_app
 from shadowdesk.core.config import RunConfig
@@ -374,10 +374,11 @@ def test_trials_of_a_family_without_a_stored_run(
 
 def test_settings_read_and_write_the_vault(client: TestClient) -> None:
     before = client.get(f"{API}/settings").json()
-    assert before["vault"] == {"start": None, "end": None}
-    assert before["sources"]["vault.start"] == "default"
+    assert before["vault"] == {"start": VAULT_START, "end": VAULT_END}
+    assert before["sources"]["vault.start"] == "file"
 
-    period = {"start": "2023-01-02", "end": "2023-12-29"}
+    # A locked vault can only grow, so the new period contains the shared test one.
+    period = {"start": "1989-01-02", "end": "2023-12-29"}
     put = client.put(f"{API}/settings", json={"vault": period})
     assert put.status_code == 200, put.text
     after = client.get(f"{API}/settings").json()
@@ -401,7 +402,7 @@ def test_a_refused_vault_period_stores_nothing(
     assert _loc(client.put(f"{API}/settings", json=body)) == [["body", "vault"]]
     stored = client.get(f"{API}/settings").json()
     assert stored["schedule"]["us_session_run_time"] == "23:15"
-    assert stored["vault"] == {"start": None, "end": None}
+    assert stored["vault"] == {"start": VAULT_START, "end": VAULT_END}
 
     # Without the vault section the check is not asked.
     del body["vault"]

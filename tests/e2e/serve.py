@@ -193,6 +193,10 @@ def main() -> int:
     children: list[subprocess.Popen[bytes]] = []
     try:
         Path(os.environ[CLOCK_ENV]).write_text(CLOCK_START, encoding="utf-8")
+        from _support.api import VAULT_ENV
+
+        # Before the settings are first read; the child processes inherit it.
+        os.environ.update(VAULT_ENV)
         seed(var_dir)
         env = {
             **os.environ,

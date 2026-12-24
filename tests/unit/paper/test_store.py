@@ -144,4 +144,4 @@ def test_migration_down_and_up(db: Database) -> None:
     with db.read() as conn:
         tables = {r[0] for r in conn.exec_driver_sql("SELECT name FROM sqlite_master")}
     assert not tables & {"paper_accounts", "journal_entries", "journal_entries_no_update"}
-    assert upgrade(db) == "0004"
+    assert upgrade(db) == "0005"

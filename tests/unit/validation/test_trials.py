@@ -188,7 +188,7 @@ def test_migration_keeps_trial_numbers(old_db: Database, tmp_path: Path) -> None
                 " VALUES (?, ?, 's', ?, 'e', 'p', 'h', 1, 'completed', ?)",
                 (f"r{number}", f"2026-01-0{number} 00:00:00.000000", family, sharpe),
             )
-    assert upgrade(old_db) == "0004"
+    assert upgrade(old_db) == "0005"
 
     assert _rows(old_db, "SELECT source, source_id, sharpe, created_at FROM trials") == [
         ("run", "r1", 0.5, "2026-01-01 00:00:00.000000"),
